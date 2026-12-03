@@ -1,0 +1,14 @@
+{
+  "id": "mon_wolf_mossfang",
+  "kind": "monster",
+  "category": "wolf",
+  "rig": "quadruped_v1",
+  "length_m": 1.1,
+  "proportions": { "legs": 4, "snout": "long cone", "tail": "bushy, raised", "ears": "tall" },
+  "palette": { "fur": "#6c7a89", "moss": "#4caf50", "eyes": "#f1c40f" },
+  "silhouette": "lean grey wolf with a ridge of moss spikes along the spine, head held high",
+  "personality": "hungry, fast, poisons with a mossy bite",
+  "animations": ["idle", "trot", "pounce", "hit", "death"],
+  "directions": 8,
+  "notes": "Never retarget humanoid clips; use the quadruped library (Quaternius quadruped or custom)."
+}

@@ -1,0 +1,6 @@
+node_modules
+dist
+*.log
+.env
+art-pipeline/work
+.env.local

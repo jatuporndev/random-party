@@ -1,0 +1,13 @@
+{
+  "id": "mon_goblin_snaggle",
+  "kind": "monster",
+  "category": "goblin",
+  "rig": "humanoid_v1",
+  "height_m": 0.85,
+  "proportions": { "head_ratio": 0.45, "ears": "long horizontal cones", "nose": "pointed" },
+  "palette": { "skin": "#9bc53d", "clothes": "#8b5a2b", "helmet": "#95a5a6", "eyes": "#c0392b" },
+  "silhouette": "oversized head with wide pointed ears, stolen saucepan helmet tilted, crude wooden club",
+  "personality": "cheeky opportunist, grins while attacking",
+  "animations": ["idle", "walk", "attack", "hit", "death"],
+  "directions": 8
+}

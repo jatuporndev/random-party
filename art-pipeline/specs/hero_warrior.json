@@ -1,0 +1,14 @@
+{
+  "id": "hero_warrior",
+  "kind": "hero",
+  "rig": "humanoid_v1",
+  "height_m": 1.0,
+  "proportions": { "head_ratio": 0.4, "leg_ratio": 0.22, "arm_length": "short" },
+  "palette": { "body": "#b03a2e", "trim": "#f5c542", "helmet": "#c9d1d9", "horns": "#fff5e1", "boots": "#5d4037", "team": "player-color" },
+  "silhouette": "rounded horned helmet, short red tunic with gold belt, team-colour cape, short sword held up in right hand",
+  "face": "big glossy eyes with one white highlight, pink blush, small smile",
+  "sockets": { "hand_R": "weapon", "hand_L": "shield", "back": "cape", "head": "helmet" },
+  "animations": ["idle", "walk", "run", "attack", "strike", "cast", "defend", "hit", "victory", "defeat", "death"],
+  "directions": 8,
+  "camera": { "board_pitch_deg": 35, "battle_pitch_deg": 14 }
+}

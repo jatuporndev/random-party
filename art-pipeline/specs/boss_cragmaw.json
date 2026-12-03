@@ -1,0 +1,15 @@
+{
+  "id": "boss_cragmaw",
+  "kind": "boss",
+  "category": "boss",
+  "rig": "custom_golem_v1",
+  "height_m": 2.4,
+  "proportions": { "torso": "faceted boulder", "arms": "two-segment rock fists", "head": "small with horns, sunk into shoulders" },
+  "palette": { "rock": "#6e5843", "magma": "#ff7b00", "horns": "#3e2723", "eyes": "#ffea00" },
+  "silhouette": "mountain-shaped body, glowing magma belly, lava spikes on the back, huge fists",
+  "personality": "a glutton who eats mountains; slow and devastating",
+  "vfx": ["belly glow pulse", "ember particles", "ground crack on slam"],
+  "animations": ["idle", "stomp_walk", "slam_attack", "roar_cast", "hit", "collapse_death"],
+  "directions": 4,
+  "mechanics": "Auto-counters any Strike; cannot be given up on; Earthshaker skill ignores DF."
+}
