@@ -76,7 +76,7 @@ while (Date.now() < deadline) {
     }
     const roll = byText(['Roll Dice']);
     if (roll) return roll.click(), { ...out, act: 'roll' };
-    const dest = all('.btn.dest');
+    const dest = all('.dest-chip');
     if (dest.length) return pick(dest).click(), { ...out, act: 'move' };
     const other = byText(['End Turn', 'Leave them be', 'Forgive', 'Take gold', 'OK', 'Continue']);
     if (other) return other.click(), { ...out, act: 'other' };

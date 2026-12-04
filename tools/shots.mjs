@@ -89,7 +89,7 @@ const look = () =>
       cmd: q('.cmd:not([disabled])'),
       town: q('.town-head'),
       dice: q('.dice-steps'),
-      dest: q('.btn.dest'),
+      dest: q('.dest-chip'),
     };
   });
 const act = (what) =>
@@ -102,7 +102,7 @@ const act = (what) =>
       : what === 'cmd' ? first('.cmd:not([disabled])')
       : what === 'leave' ? byText(['Leave town'])
       : what === 'roll' ? byText(['Roll Dice'])
-      : what === 'dest' ? first('.btn.dest.monster') ?? first('.btn.dest')
+      : what === 'dest' ? first('.dest-chip.monster') ?? first('.dest-chip')
       : byText(['End Turn', 'Leave them be', 'Forgive']);
     el?.click();
     return !!el;

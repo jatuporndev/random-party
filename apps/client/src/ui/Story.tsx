@@ -41,8 +41,8 @@ export function Cinematic() {
 type Tip = 'roll' | 'move' | 'card' | 'offense' | 'defense' | 'town' | 'rival';
 
 const TIP_TARGET: Record<Tip, string> = {
-  roll: '.action-panel',
-  move: '.action-panel',
+  roll: '.action-dock',
+  move: '.move-hint',
   card: '.battle-controls',
   offense: '.battle-controls',
   defense: '.battle-controls',

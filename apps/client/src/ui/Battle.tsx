@@ -1,4 +1,4 @@
-import { PerspectiveCamera } from '@react-three/drei';
+import { Html, PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -45,8 +45,6 @@ export function BattleOverlay() {
   return (
     <div className={`battle-overlay ${battle.kind}`}>
       <BattleHeader battle={battle} />
-      <Fighter c={battle.a} side="a" battle={battle} />
-      <Fighter c={battle.b} side="b" battle={battle} />
       {pres.reveal && <Reveal battle={battle} />}
       {pres.flip && <CardFlip flip={pres.flip} />}
       {pres.battleResult && (
@@ -209,6 +207,8 @@ function makeSlot(ctl: () => RigController | null, home: THREE.Vector3): Slot {
   };
 }
 
+const STAT_ICON = { at: 'attack', df: 'defend', mg: 'magic', sp: 'fast' } as const;
+
 const HOME = { a: new THREE.Vector3(-1.35, 0, 0), b: new THREE.Vector3(1.35, 0, 0) };
 
 function Entrant({ side, children }: { side: 'a' | 'b'; children: React.ReactNode }) {
@@ -269,6 +269,11 @@ export function BattleScene({ battle }: { battle: BattleState }) {
       <Backdrop sky={[TABLE_FOG, '#2e1f14', '#0c0806']} fog="#3d2a1b" />
       <StageLights half={4} />
       <Arena region={region} seed={battle.spaceId} />
+      {(['a', 'b'] as const).map((side) => (
+        <Html key={side} position={[HOME[side].x, -0.05, 1.1]} center zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
+          <Fighter c={battle[side]} side={side} battle={battle} />
+        </Html>
+      ))}
       <Entrant side="a">{figure('a', battle.a, animA)}</Entrant>
       <Entrant side="b">{figure('b', battle.b, animB)}</Entrant>
       <FxStage />
@@ -292,7 +297,12 @@ function Fighter({ c, side, battle }: { c: Combatant; side: 'a' | 'b'; battle: B
         </span>
       </div>
       <div className="fighter-stats">
-        {t('stat.at')} {c.stats.at} · {t('stat.df')} {c.stats.df} · {t('stat.mg')} {c.stats.mg} · {t('stat.sp')} {c.stats.sp}
+        {(['at', 'df', 'mg', 'sp'] as const).map((k) => (
+          <span key={k} title={t(`stat.${k}`)}>
+            <Icon name={STAT_ICON[k]} size={14} />
+            {c.stats[k]}
+          </span>
+        ))}
       </div>
       <div className="fighter-tags">
         {c.statuses.map((s) => (

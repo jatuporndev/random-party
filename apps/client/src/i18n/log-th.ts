@@ -1,7 +1,6 @@
 import { CLASSES, EVENTS, ITEMS, MAPS, MONSTERS, SKILLS, STATUS_LABEL, TOWNS } from '@rp/core';
 import {
   TH_CLASSES,
-  TH_EVENTS,
   TH_ITEMS,
   TH_MONSTERS,
   TH_PLACES,
@@ -10,6 +9,7 @@ import {
   TH_STATUS,
   TH_TOWNS,
 } from './th-data';
+import { EVENT_PLAIN } from './plain';
 
 const NAMES = new Map<string, string>();
 
@@ -31,9 +31,17 @@ for (const map of Object.values(MAPS)) {
 }
 
 const EVENT_LINES = new Map<string, string>();
+const EVENT_LINES_EN = new Map<string, string>();
 for (const e of EVENTS) {
-  const th = TH_EVENTS[e.id];
-  if (th) EVENT_LINES.set(`${e.title}: ${e.text}`, `${th.title}: ${th.text}`);
+  const p = EVENT_PLAIN[e.id];
+  if (!p) continue;
+  EVENT_LINES.set(`${e.title}: ${e.text}`, `${p.title.th}: ${p.text.th}`);
+  EVENT_LINES_EN.set(`${e.title}: ${e.text}`, `${p.title.en}: ${p.text.en}`);
+}
+
+export function plainEventLine(s: string): string {
+  for (const [k, v] of EVENT_LINES_EN) if (s.includes(k)) return s.replace(k, v);
+  return s;
 }
 
 export function thName(s: string): string {

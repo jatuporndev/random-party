@@ -9,7 +9,7 @@ import { continueLocalGame, hasSave, playAgain, quitLocalGame, startLocalGame } 
 import { LANGS, className, classTagline, itemName, placeName, skillDesc, skillName, useT, type UiKey } from '../i18n';
 import { QUALITY_TIERS } from '../render/quality';
 import { useStore } from '../store';
-import { Icon, ItemIcon, Mark } from './Icon';
+import { CLASS_ICON, Icon, ItemIcon, Mark } from './Icon';
 
 const ONLINE = import.meta.env.VITE_ONLINE === '1';
 
@@ -32,7 +32,6 @@ export function MainMenu() {
         <span>RANDOM</span>
         <span className="logo-2">PARTY</span>
       </h1>
-      <p className="tagline">{t('menu.tagline')}</p>
       <nav className="menu-list">
         {canContinue && (
           <button className="menu-item" onClick={go(() => continueLocalGame())}>
@@ -85,7 +84,6 @@ interface Slot {
 
 const DEFAULT_NAMES = ['Pip', 'Mira', 'Bram', 'Juno'];
 const AI_NAMES = ['Sir Bumble', 'Hexa', 'Nibbles', 'Dame Clank'];
-const CLASS_ICON: Record<string, string> = { warrior: 'sword', mage: 'staff', thief: 'dagger', cleric: 'mace', archer: 'bow', knight: 'towerShield' };
 
 export function Setup() {
   const mode = useStore((s) => s.setupMode);

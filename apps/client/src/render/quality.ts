@@ -17,7 +17,7 @@ export interface QualityProfile {
 
 export const QUALITY: Record<QualityTier, QualityProfile> = {
   low: { tier: 'low', dpr: [1, 1], shadowMapSize: 1024, post: false, ao: null, bloom: false, outline: 'mesh', smaa: false },
-  medium: { tier: 'medium', dpr: [1, 1.5], shadowMapSize: 2048, post: true, ao: { halfRes: true }, bloom: true, outline: 'depth', smaa: true },
+  medium: { tier: 'medium', dpr: [1, 1.25], shadowMapSize: 2048, post: true, ao: null, bloom: true, outline: 'depth', smaa: true },
   high: { tier: 'high', dpr: [1, 2], shadowMapSize: 4096, post: true, ao: { halfRes: false }, bloom: true, outline: 'depthNormal', smaa: true },
 };
 

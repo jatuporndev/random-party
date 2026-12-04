@@ -62,7 +62,42 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function makeTerrain(map: BoardMap): Terrain {
+export const WORLD_SCALE = 1.45;
+const scaledMaps = new Map<BoardMap, BoardMap>();
+const isScaled = new WeakSet<BoardMap>();
+
+function rescale(map: BoardMap, k: number): BoardMap {
+  const spaces: BoardMap['spaces'] = {};
+  for (const [id, s] of Object.entries(map.spaces)) spaces[id] = { ...s, x: s.x * k, z: s.z * k };
+  return { ...map, spaces };
+}
+
+export function worldMap(map: BoardMap): BoardMap {
+  if (isScaled.has(map)) return map;
+  let m = scaledMaps.get(map);
+  if (!m) {
+    m = rescale(map, WORLD_SCALE);
+    isScaled.add(m);
+    scaledMaps.set(map, m);
+  }
+  return m;
+}
+
+export function makeTerrain(world: BoardMap): Terrain {
+  const k = WORLD_SCALE;
+  const raw = buildTerrain(rescale(world, 1 / k));
+  return {
+    height: (x, z) => raw.height(x / k, z / k),
+    weights: (x, z) => raw.weights(x / k, z / k),
+    clearance: (x, z) => raw.clearance(x / k, z / k) * k,
+    island: (x, z) => raw.island(x / k, z / k),
+    edges: raw.edges.map(([a, b]) => [world.spaces[a.id], world.spaces[b.id]]),
+    volcano: raw.volcano.clone().multiplyScalar(k),
+    size: [raw.size[0] * k, raw.size[1] * k],
+  };
+}
+
+function buildTerrain(map: BoardMap): Terrain {
   const spaces = Object.values(map.spaces);
   const seen = new Set<string>();
   const edges: [BoardSpace, BoardSpace][] = [];

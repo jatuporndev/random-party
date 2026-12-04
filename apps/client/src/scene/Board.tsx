@@ -9,6 +9,7 @@ import { groundRamp } from '../render/materials';
 import { Tabletop } from '../render/Tabletop';
 import { Dice3D } from '../board/Dice3D';
 import { BoardWorld, tileTop } from '../board/World';
+import { worldMap } from '../board/terrain';
 import { anchors } from '../fx/bus';
 import { FxStage } from '../fx/FxStage';
 import { INTRO, INTRO_SHORT } from '../cutscenes/intro';
@@ -24,7 +25,7 @@ export function BoardScene({ active }: { active: boolean }) {
   const shown = useStore((s) => s.shown);
   const [camera, setCamera] = useState<THREE.PerspectiveCamera | null>(null);
   if (!shown) return null;
-  const map = MAPS[shown.settings.mapId];
+  const map = worldMap(MAPS[shown.settings.mapId]);
   return (
     <BoardActive.Provider value={active}>
       <PerspectiveCamera ref={setCamera} makeDefault={active} position={[0, 16, 15]} fov={40} near={1} far={120} />
@@ -260,7 +261,7 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
   const focus = useRef(new THREE.Vector3());
   const cine = useRef({ key: -1, t0: 0, cut: 'intro' as 'intro' | 'short', look: new THREE.Vector3() });
   const [cinematic, setCinematic] = useState(false);
-  useFrame(() => {
+  useFrame((_, delta) => {
     const st = useStore.getState();
     const shown = st.shown;
     if (!shown || !controls.current || !enabled) return;
@@ -296,10 +297,10 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
     const moveTarget = cer && castle ? new THREE.Vector3(castle.x, 0, castle.z + 1.2) : st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
     focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
     const t: THREE.Vector3 = controls.current.target;
-    const delta3 = focus.current.clone().sub(t).multiplyScalar(0.06);
+    const delta3 = focus.current.clone().sub(t).multiplyScalar(1 - Math.exp(-Math.min(delta, 0.1) * 2.2));
     t.add(delta3);
     camera.position.add(delta3);
     controls.current.update();
   });
-  return <OrbitControls ref={controls} camera={camera} enabled={enabled && !cinematic} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.45} maxPolarAngle={1.05} enableDamping />;
+  return <OrbitControls ref={controls} camera={camera} enabled={enabled && !cinematic} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.5} maxPolarAngle={1.22} enableDamping />;
 }

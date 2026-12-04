@@ -55,7 +55,7 @@ function RigPrim({ rig, position, rotation = 0 }: { rig: Rig; position: [number,
   return <primitive object={rig.root} position={position} rotation={[0, rotation, 0]} />;
 }
 
-const BOARD_SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+const BOARD_SOLID = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
 
 function Tiles({ map, t }: { map: BoardMap; t: Terrain }) {
@@ -153,7 +153,7 @@ function makeDeco(t: Terrain, seed = 1337): DecoSet[] {
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const sets = new Map<Part[], DecoSet>();
   const [sx, sz] = t.size;
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 6000; i++) {
     const x = (r() * 2 - 1) * sx;
     const z = (r() * 2 - 1) * sz;
     if (t.island(x, z) < 0.97 || t.clearance(x, z) < 0.6) continue;
@@ -210,16 +210,16 @@ function DecoMesh({ set }: { set: DecoSet }) {
 
 const MAT = {
   get top() {
-    return once('mat.top', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: groundDetail(), roughness: 0.95, flatShading: true }));
+    return once('mat.top', () => new THREE.MeshLambertMaterial({ vertexColors: true, map: groundDetail(), flatShading: true }));
   },
   get wall() {
-    return once('mat.wall', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: soilTexture(), roughness: 0.95, side: THREE.DoubleSide }));
+    return once('mat.wall', () => new THREE.MeshLambertMaterial({ vertexColors: true, map: soilTexture(), side: THREE.DoubleSide }));
   },
   get lip() {
-    return once('mat.lip', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: lipTexture(), alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }));
+    return once('mat.lip', () => new THREE.MeshLambertMaterial({ vertexColors: true, map: lipTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
   },
   get path() {
-    return once('mat.path', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: pathDetail(), roughness: 0.9 }));
+    return once('mat.path', () => new THREE.MeshLambertMaterial({ vertexColors: true, map: pathDetail() }));
   },
 };
 
@@ -247,7 +247,7 @@ export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) 
     <group>
       <Table />
       <mesh geometry={dio.top} material={MAT.top} receiveShadow />
-      <mesh geometry={dio.wall} material={MAT.wall} receiveShadow castShadow />
+      <mesh geometry={dio.wall} material={MAT.wall} />
       <mesh geometry={dio.lip} material={MAT.lip} />
       <mesh geometry={paths} material={MAT.path} receiveShadow />
       <Tiles map={map} t={t} />

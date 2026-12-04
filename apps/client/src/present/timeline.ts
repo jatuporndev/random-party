@@ -1,6 +1,8 @@
 type Waiter = { remaining: number; resolve: () => void };
 type Listener = (payload?: unknown) => void;
 
+export const PACE = 0.7;
+
 export class Timeline {
   speed = 1;
   boost = 1;

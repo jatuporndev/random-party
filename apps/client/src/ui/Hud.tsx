@@ -1,27 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ITEMS,
-  MAPS,
-  SHOP_STOCK,
-  TOWNS,
-  awaiting,
-  battleOf,
-  canEquip,
-  equippedStats,
-  expToNext,
-  playerById,
-  scoreOf,
-  type GameState,
-  type ItemDef,
-  type PlayerState,
-} from '@rp/core';
+import { ITEMS, MAPS, SHOP_STOCK, TOWNS, awaiting, battleOf, canEquip, equippedStats, expToNext, playerById, scoreOf, type GameState, type ItemDef, type PlayerState } from '@rp/core';
 import { sfx } from '../audio';
 import { humanAwaiting, quitLocalGame } from '../host/localHost';
 import { className, itemDesc, itemName, logLine, placeName, regionName, statusName, townName, useT } from '../i18n';
 import { MiniStage } from '../render/Stage';
 import { HeroFigure } from '../scene/Figures';
 import { useStore } from '../store';
-import { Icon, ItemIcon, Mark } from './Icon';
+import { CLASS_ICON, Icon, ItemIcon, Mark } from './Icon';
 import { HelpPanel, SettingsPanel, StatBars } from './Menus';
 
 export function Hud() {
@@ -80,14 +65,16 @@ function TopBar({ shown }: { shown: GameState }) {
   const t = useT();
   const cur = shown.players[shown.current];
   return (
-    <div className="topbar">
-      <div className="round">
-        {t('hud.round')} <b>{Math.min(shown.round, shown.settings.maxRounds)}</b>/{shown.settings.maxRounds}
-      </div>
-      <div className="turn-chip" style={{ ['--pc' as never]: cur.color }}>
-        <Mark i={shown.current} color={cur.color} />
-        {cur.control === 'ai' && <Icon name="cpu" size={16} />}
-        {t('hud.turn', { name: cur.name })}
+    <>
+      <div className="topbar">
+        <div className="round">
+          {t('hud.round')} <b>{Math.min(shown.round, shown.settings.maxRounds)}</b>/{shown.settings.maxRounds}
+        </div>
+        <div className="turn-chip" style={{ ['--pc' as never]: cur.color }}>
+          <Mark i={shown.current} color={cur.color} />
+          {cur.control === 'ai' && <Icon name="cpu" size={16} />}
+          {t('hud.turn', { name: cur.name })}
+        </div>
       </div>
       <div className="top-buttons">
         <button className="btn sm" onClick={() => set({ modal: 'status', statusPlayer: cur.id })} title={`${t('hud.status')} (I)`} aria-label={t('hud.status')}>
@@ -100,7 +87,7 @@ function TopBar({ shown }: { shown: GameState }) {
           <Icon name="pause" size={18} />
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -116,9 +103,20 @@ function PlayerCards({ shown }: { shown: GameState }) {
         const open = () => set({ modal: 'status', statusPlayer: p.id });
         if (!isCur)
           return (
-            <button key={p.id} className="coin" style={{ ['--pc' as never]: p.color, ['--hpp' as never]: `${pct}%` }} onClick={open} title={`${p.name} · ${className(p.classId)}`}>
+            <button
+              key={p.id}
+              className="coin"
+              style={{
+                ['--pc' as never]: p.color,
+                ['--hpp' as never]: `${pct}%`,
+              }}
+              onClick={open}
+              title={`${p.name} · ${className(p.classId)}`}
+            >
               <span className={`coin-ring ${pct < 30 ? 'low' : ''}`}>
-                <span className="coin-face"><Mark i={i} color={p.color} size={22} /></span>
+                <span className="coin-face">
+                  <Mark i={i} color={p.color} size={22} />
+                </span>
               </span>
               <span className="coin-info">
                 <b>{p.name}</b>
@@ -131,6 +129,9 @@ function PlayerCards({ shown }: { shown: GameState }) {
           );
         return (
           <div key={p.id} className="pcard cur" style={{ ['--pc' as never]: p.color }} onClick={open}>
+            <span className="medal">
+              <Icon name={CLASS_ICON[p.classId] ?? 'sword'} size={34} />
+            </span>
             <div className="pcard-top">
               <span className="pname">
                 <Mark i={i} color={p.color} /> {p.name}
@@ -173,7 +174,12 @@ function PlayerCards({ shown }: { shown: GameState }) {
   );
 }
 
-const BANNER_ICON: Record<string, string> = { good: 'sparkle', bad: 'hp', battle: 'duel', info: 'scroll' };
+const BANNER_ICON: Record<string, string> = {
+  good: 'sparkle',
+  bad: 'hp',
+  battle: 'duel',
+  info: 'scroll',
+};
 
 function Banners() {
   const banners = useStore((s) => s.banners);
@@ -203,7 +209,7 @@ function ActionPanel({ shown }: { shown: GameState }) {
     const need = needs.find((n) => n.kind === 'loot');
     const w = playerById(shown, shown.pending.winnerId)!;
     const l = playerById(shown, shown.pending.loserId)!;
-    if (!need) return <div className="action-panel waiting">{t('act.deciding', { w: w.name, l: l.name })}</div>;
+    if (!need) return <div className="float-hint">{t('act.deciding', { w: w.name, l: l.name })}</div>;
     const ko = shown.pending.mode === 'ko';
     return (
       <div className="action-panel wide">
@@ -226,7 +232,7 @@ function ActionPanel({ shown }: { shown: GameState }) {
   if (!all.length) return null;
   if (cur.control === 'ai')
     return (
-      <div className="action-panel waiting">
+      <div className="float-hint">
         <Icon name="cpu" /> {t('act.thinking', { name: cur.name })}
       </div>
     );
@@ -238,17 +244,20 @@ function ActionPanel({ shown }: { shown: GameState }) {
     case 'turnStart': {
       const usable = cur.inventory.filter((id) => ITEMS[id].kind === 'consumable');
       return (
-        <div className="action-panel">
-          <h3>{t('act.yourMove', { name: cur.name })}</h3>
-          <div className="row">
-            <button className="btn huge primary pulse" onClick={go({ type: 'ROLL' })}>
-              <Icon name="dice" size={26} /> {t('act.roll')} <kbd>Space</kbd>
-            </button>
+        <div className="action-dock">
+          <p className="dock-hint">{t('act.yourMove', { name: cur.name })}</p>
+          <div className="dock-buttons">
             {usable.length > 0 && (
               <button className="btn" onClick={() => useStore.getState().set({ modal: 'status', statusPlayer: cur.id })}>
                 <Icon name="potion" /> {t('act.useItem')}
               </button>
             )}
+            <button className="medallion pulse" onClick={go({ type: 'ROLL' })} title="Space">
+              <span className="medallion-face">
+                <Icon name="dice" size={46} />
+              </span>
+              <span className="medallion-label">{t('act.roll')}</span>
+            </button>
           </div>
         </div>
       );
@@ -266,7 +275,12 @@ function ActionPanel({ shown }: { shown: GameState }) {
                 const o = playerById(shown, tg)!;
                 return (
                   <button key={tg} className="btn big danger" onClick={go({ type: 'CHALLENGE', target: tg })}>
-                    <Icon name="duel" /> {t('act.challenge', { name: o.name, lv: o.level, gold: o.gold })}
+                    <Icon name="duel" />{' '}
+                    {t('act.challenge', {
+                      name: o.name,
+                      lv: o.level,
+                      gold: o.gold,
+                    })}
                   </button>
                 );
               })}
@@ -282,10 +296,15 @@ function ActionPanel({ shown }: { shown: GameState }) {
     }
     case 'turnEnd':
       return (
-        <div className="action-panel">
-          <button className="btn huge primary" onClick={go({ type: 'END_TURN' })}>
-            {t('act.endTurn')} <Icon name="next" /> <kbd>Space</kbd>
-          </button>
+        <div className="action-dock">
+          <div className="dock-buttons">
+            <button className="medallion" onClick={go({ type: 'END_TURN' })} title="Space">
+              <span className="medallion-face">
+                <Icon name="next" size={42} />
+              </span>
+              <span className="medallion-label">{t('act.endTurn')}</span>
+            </button>
+          </div>
         </div>
       );
     default:
@@ -293,7 +312,17 @@ function ActionPanel({ shown }: { shown: GameState }) {
   }
 }
 
-const SPACE_ICON: Record<string, string> = { empty: 'path', monster: 'monster', treasure: 'treasure', town: 'town', castle: 'castle', event: 'event', trap: 'trap', boss: 'boss', shop: 'town' };
+const SPACE_ICON: Record<string, string> = {
+  empty: 'path',
+  monster: 'monster',
+  treasure: 'treasure',
+  town: 'town',
+  castle: 'castle',
+  event: 'event',
+  trap: 'trap',
+  boss: 'boss',
+  shop: 'town',
+};
 
 function MovePanel({ shown }: { shown: GameState }) {
   const set = useStore((s) => s.set);
@@ -310,13 +339,13 @@ function MovePanel({ shown }: { shown: GameState }) {
     return `${t(`space.${s.type}` as 'space.empty')} · ${regionName(s.region)}`;
   };
   return (
-    <div className="action-panel thin">
-      <h3>{t('act.rolled', { n: shown.roll ?? 0 })}</h3>
+    <div className="move-hint">
+      <p>{t('act.rolled', { n: shown.roll ?? 0 })}</p>
       <div className="row wrap">
         {dests.map((id) => (
           <button
             key={id}
-            className={`btn sm dest ${map.spaces[id].type} ${hover === id ? 'hovered' : ''}`}
+            className={`dest-chip ${map.spaces[id].type} ${hover === id ? 'hovered' : ''}`}
             onMouseEnter={() => set({ hoverDest: id })}
             onMouseLeave={() => set({ hoverDest: null })}
             onFocus={() => set({ hoverDest: id })}
@@ -339,7 +368,7 @@ const STAT_KEYS = ['hp', 'at', 'df', 'mg', 'sp'] as const;
 function statDiff(player: PlayerState, it: ItemDef) {
   if (!it.mods || !['weapon', 'shield', 'armor', 'accessory'].includes(it.kind)) return [];
   const cur = player.equipment[it.kind as 'weapon'];
-  const old = cur ? ITEMS[cur].mods ?? {} : {};
+  const old = cur ? (ITEMS[cur].mods ?? {}) : {};
   return STAT_KEYS.map((k) => [k, (it.mods![k] ?? 0) - (old[k] ?? 0)] as const).filter(([, d]) => d !== 0);
 }
 
@@ -432,7 +461,10 @@ function TownPanel({ shown, player, spaceId }: { shown: GameState; player: Playe
 }
 
 export function modsText(it: ItemDef, t: ReturnType<typeof useT>) {
-  if (it.mods) return Object.entries(it.mods).map(([k, v]) => `${t(`stat.${k}` as 'stat.hp')}${v! > 0 ? '+' : ''}${v}`).join(' ');
+  if (it.mods)
+    return Object.entries(it.mods)
+      .map(([k, v]) => `${t(`stat.${k}` as 'stat.hp')}${v! > 0 ? '+' : ''}${v}`)
+      .join(' ');
   if (it.kind === 'offenseMagic') return `×${it.power}`;
   if (it.kind === 'defenseMagic') return `−${Math.round((it.power ?? 0) * 100)}%`;
   if (it.effect?.type === 'heal') return `+${it.effect.amount} HP`;
@@ -470,7 +502,6 @@ function LogPanel({ shown }: { shown: GameState }) {
   );
 }
 
-
 function StatusPanel({ shown }: { shown: GameState }) {
   const id = useStore((s) => s.statusPlayer) ?? shown.players[shown.current].id;
   const set = useStore((s) => s.set);
@@ -483,7 +514,7 @@ function StatusPanel({ shown }: { shown: GameState }) {
   const mine = shown.players[shown.current].id === p.id && p.control === 'human' && !busy;
   const canManage = mine && shown.phase !== 'battle' && shown.phase !== 'move';
   const cell = (label: string, itemId?: string | null) => (
-    <div className={`equip-cell ${itemId ? ITEMS[itemId]?.rarity ?? '' : 'empty'}`} title={itemId ? itemDesc(itemId) : undefined}>
+    <div className={`equip-cell ${itemId ? (ITEMS[itemId]?.rarity ?? '') : 'empty'}`} title={itemId ? itemDesc(itemId) : undefined}>
       <span className="slot-name">{label}</span>
       {itemId && ITEMS[itemId] ? (
         <>

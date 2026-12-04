@@ -16,9 +16,9 @@ import {
   type Region,
 } from '@rp/core';
 import { thName, translateLog } from '../src/i18n/log-th';
+import { EVENT_PLAIN } from '../src/i18n/plain';
 import {
   TH_CLASSES,
-  TH_EVENTS,
   TH_ITEMS,
   TH_MONSTERS,
   TH_PLACES,
@@ -39,7 +39,7 @@ describe('thai data coverage', () => {
     expect(missing(Object.keys(SKILLS), TH_SKILLS)).toEqual([]);
     expect(missing(Object.keys(CLASSES), TH_CLASSES)).toEqual([]);
     expect(missing(Object.keys(TOWNS), TH_TOWNS)).toEqual([]);
-    expect(missing(EVENTS.map((e) => e.id), TH_EVENTS)).toEqual([]);
+    expect(missing(EVENTS.map((e) => e.id), EVENT_PLAIN)).toEqual([]);
     expect(missing(Object.keys(STATUS_LABEL), TH_STATUS)).toEqual([]);
     expect(missing(REGIONS, TH_REGIONS)).toEqual([]);
   });
@@ -94,7 +94,7 @@ describe('translateLog', () => {
   });
 
   it('translates every event line and handles names inside templates', () => {
-    for (const e of EVENTS) expect(translateLog(`${e.title}: ${e.text}`)).toBe(`${TH_EVENTS[e.id].title}: ${TH_EVENTS[e.id].text}`);
+    for (const e of EVENTS) expect(translateLog(`${e.title}: ${e.text}`)).toBe(`${EVENT_PLAIN[e.id].title.th}: ${EVENT_PLAIN[e.id].text.th}`);
     expect(translateLog('Bot1 took Berry Tonic, Mint Leaf from Bot2!')).toBe(`Bot1 ยึด ${TH_ITEMS.potion.name}, ${TH_ITEMS.antidote.name} จาก Bot2!`);
     expect(translateLog('Bot1: Poisoned!')).toBe(`Bot1: ${TH_STATUS.poison}!`);
     expect(translateLog('nonsense text')).toBe('nonsense text');

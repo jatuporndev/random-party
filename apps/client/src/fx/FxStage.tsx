@@ -252,15 +252,20 @@ function Quake({ e, done }: { e: FxEvent; done: () => void }) {
 function Label({ e, done }: { e: FxEvent; done: () => void }) {
   const dur = e.dur ?? 1.2;
   const ref = useRef<THREE.Group>(null!);
+  const text = useRef<HTMLDivElement>(null);
   const t = useClock(dur, done);
   useFrame(() => {
     const k = Math.min(1, t.current / dur);
     ref.current.position.set(e.at.x, e.at.y + 0.25 + 0.5 * (1 - Math.pow(1 - k, 2)), e.at.z);
+    if (!text.current) return;
+    const pop = k < 0.12 ? 0.2 + (k / 0.12) * 1.15 : k < 0.24 ? 1.35 - ((k - 0.12) / 0.12) * 0.35 : 1 - Math.max(0, k - 0.75) * 0.2;
+    text.current.style.transform = `scale(${pop})`;
+    text.current.style.opacity = String(k < 0.12 ? k / 0.12 : k > 0.75 ? Math.max(0, (1 - k) / 0.25) : 1);
   });
   return (
     <group ref={ref}>
       <Html center zIndexRange={[40, 30]} style={{ pointerEvents: 'none' }}>
-        <div className={`fx3d fx3d-${e.tone ?? 'hit'} ${e.kind === 'notes' ? 'fx3d-notes' : ''}`} style={{ animationDuration: `${dur / Math.max(0.25, timeline.rate)}s` }}>
+        <div ref={text} className={`fx3d fx3d-${e.tone ?? 'hit'} ${e.kind === 'notes' ? 'fx3d-notes' : ''}`} style={{ opacity: 0 }}>
           {e.text}
         </div>
       </Html>

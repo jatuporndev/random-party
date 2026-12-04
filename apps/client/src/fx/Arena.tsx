@@ -34,7 +34,7 @@ export function mergeParts(parts: Part[]) {
   return out;
 }
 
-export const DECO_SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+export const DECO_SOLID = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export const DECO_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 export type Prop = { parts: Part[]; count: number; min: number; max: number; size: [number, number] };

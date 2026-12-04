@@ -20,7 +20,7 @@ import { simulateGame } from './simulate';
 import { emitAt } from '../fx/bus';
 import { fighterName, itemName, logLine, t } from '../i18n';
 import { IMPACT_AT } from '../rig/types';
-import { startTimelineTicker, timeline } from '../present/timeline';
+import { PACE, startTimelineTicker, timeline } from '../present/timeline';
 import { useStore } from '../store';
 
 const SAVE_KEY = 'rp.save.v1';
@@ -35,8 +35,10 @@ const seedOr = (fallback: () => number) => devSeed() ?? fallback();
 let battleMode: 'full' | 'short' | 'skip' = 'full';
 let skipped: BattleState | null = null;
 
+const STEP_MS = 300;
+
 function wait(ms: number) {
-  timeline.speed = useStore.getState().settings.speed;
+  timeline.speed = useStore.getState().settings.speed * PACE;
   timeline.boost = battleMode === 'short' ? 3 : 1;
   if (battleMode === 'skip') return Promise.resolve();
   return timeline.wait(ms);
@@ -274,10 +276,10 @@ async function present(e: GameEvent, final: GameState) {
     case 'moved': {
       const shown = st.shown!;
       const from = playerById(shown, e.playerId)!.position;
-      const stepMs = 260 / st.settings.speed;
+      const stepMs = STEP_MS / (st.settings.speed * PACE);
       st.set({ move: { playerId: e.playerId, path: e.path, from, start: performance.now(), stepMs } });
       for (let i = 0; i < e.path.length; i++) {
-        await wait(260);
+        await wait(STEP_MS);
         sfx.step(mapOf(shown).spaces[e.path[i]]?.region);
       }
       await wait(120);

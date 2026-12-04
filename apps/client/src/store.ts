@@ -115,7 +115,7 @@ export const useStore = create<Store>((set, get) => ({
   pushBanner: (b) => {
     const banner = { ...b, id: bannerId++ };
     set({ banners: [...get().banners, banner].slice(-3) });
-    setTimeout(() => set({ banners: get().banners.filter((x) => x.id !== banner.id) }), 2600 / get().settings.speed);
+    setTimeout(() => set({ banners: get().banners.filter((x) => x.id !== banner.id) }), 3800 / get().settings.speed);
   },
   setPres: (p) => set({ pres: { ...get().pres, ...p } }),
 }));

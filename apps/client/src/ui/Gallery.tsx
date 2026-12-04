@@ -10,7 +10,7 @@ import { startingEquipment } from '../rig/gear';
 import { heroRig, monsterRig, type FigureAnim } from '../scene/Figures';
 
 const GEAR = Object.values(ITEMS).filter((it) => it.kind === 'weapon' || it.kind === 'shield' || it.kind === 'armor');
-import { className, classTagline, itemName, lang, monsterName, skillDesc, skillName, useT } from '../i18n';
+import { className, classTagline, itemName, monsterName, skillDesc, skillName, useT } from '../i18n';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 import { StatBars } from './Menus';
@@ -180,7 +180,6 @@ export function Gallery() {
               <p className="muted">
                 {t('common.lv', { n: m.level })}
               </p>
-              {lang() === 'en' && <p>{m.flavor}</p>}
               <StatBars stats={m.stats} />
               {m.skill && (
                 <p>

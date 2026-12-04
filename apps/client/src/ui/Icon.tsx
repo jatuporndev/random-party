@@ -147,6 +147,8 @@ export const ITEM_ICON: Record<string, string> = {
 
 export const ICON_NAMES = Object.keys(ICONS);
 
+export const CLASS_ICON: Record<string, string> = { warrior: 'sword', mage: 'staff', thief: 'dagger', cleric: 'mace', archer: 'bow', knight: 'towerShield' };
+
 export function Icon({ name, size = 20, className, style, title }: { name: string; size?: number; className?: string; style?: CSSProperties; title?: string }) {
   const shapes = ICONS[name] ?? ICONS.sparkle;
   return (

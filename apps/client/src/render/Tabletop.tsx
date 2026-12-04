@@ -59,7 +59,7 @@ export function Table() {
   const mat = once('mat.table', () => {
     const tex = woodTexture();
     tex.repeat.set(10, 10);
-    return new THREE.MeshStandardMaterial({ map: tex, color: new THREE.Color(0.72, 0.72, 0.72), roughness: 0.62, metalness: 0.02 });
+    return new THREE.MeshLambertMaterial({ map: tex, color: new THREE.Color(0.72, 0.72, 0.72) });
   });
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, TABLE_Y, 0]} material={mat} receiveShadow>

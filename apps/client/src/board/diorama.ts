@@ -40,8 +40,8 @@ function toContour(t: Terrain, x: number, z: number): [number, number] {
 
 export function dioramaGeometry(t: Terrain): Diorama {
   const [sx, sz] = t.size;
-  const nx = Math.round(sx * 2 * 3.4);
-  const nz = Math.round(sz * 2 * 3.4);
+  const nx = Math.round(sx * 2 * 2.6);
+  const nz = Math.round(sz * 2 * 2.6);
   const vx: number[] = [];
   const vz: number[] = [];
   const inside: boolean[] = [];
