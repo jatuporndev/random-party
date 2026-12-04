@@ -31,8 +31,8 @@ export function Cinematic() {
           </p>
         )}
       </div>
-      <button className="btn sm cine-skip" onClick={() => skipPresentation()}>
-        <Icon name="skip" size={16} /> {t('intro.skip')}
+      <button className="cine-skip" onClick={() => skipPresentation()}>
+        {t('intro.skip')} <Icon name="skip" size={16} />
       </button>
     </div>
   );
@@ -46,8 +46,8 @@ const TIP_TARGET: Record<Tip, string> = {
   card: '.battle-controls',
   offense: '.battle-controls',
   defense: '.battle-controls',
-  town: '.action-panel.town',
-  rival: '.action-panel',
+  town: '.town-sheet',
+  rival: '.decision',
 };
 
 const TUT_KEY = 'rp.tut.v1';
@@ -99,7 +99,9 @@ export function Coach() {
   const style = rect ? { left: Math.min(Math.max(16, rect.left + rect.width / 2 - 180), window.innerWidth - 376), top: Math.max(70, rect.top - 120) } : { left: 'calc(50% - 180px)', top: '40%' };
   return (
     <div className="coach" style={style} role="dialog">
-      <Icon name="help" size={28} />
+      <span className="coach-seal">
+        <Icon name="help" size={24} />
+      </span>
       <p>{t(`tut.${tip}` as UiKey)}</p>
       <button className="btn sm primary" onClick={() => setTip(null)}>
         {t('tut.ok')}

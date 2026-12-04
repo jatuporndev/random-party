@@ -42,11 +42,11 @@ export function SkipControls() {
   };
   return (
     <div className="skip-controls">
-      <button className="btn sm" onClick={() => skipBeat()} title="Space / Enter">
-        <Icon name="skip" size={16} /> {t('skip.skip')}
+      <button className={`ibtn ${held ? 'on' : ''}`} onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerLeave={() => hold(false)} title="Hold F" aria-label="4×">
+        <Icon name="fast" size={22} />
       </button>
-      <button className={`btn sm ${held ? 'on' : ''}`} onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerLeave={() => hold(false)} title="Hold F">
-        <Icon name="fast" size={16} /> 4×
+      <button className="ibtn" onClick={() => skipBeat()} title={`${t('skip.skip')} (Space)`} aria-label={t('skip.skip')}>
+        <Icon name="skip" size={22} />
       </button>
     </div>
   );

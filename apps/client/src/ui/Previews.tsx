@@ -19,7 +19,7 @@ export function MenuHeroes() {
 export function ClassPreview({ classId, sel, cheer }: { classId: string; sel: number; cheer: number }) {
   return (
     <PreviewView className="class-preview" light={[2, 4, 3]}>
-      <PreviewCamera position={[0, 0.75, 3.4]} fov={30} target={[0, 0.55, 0]} />
+      <PreviewCamera position={[0, 1.05, 5.6]} fov={30} target={[0, 0.62, 0]} />
       <ShadowCatcher />
       <HeroFigure key={`${classId}${cheer}`} classId={classId} color={PLAYER_COLORS[sel]} variant={sel} anim={{ kind: 'victory', t0: performance.now() }} />
     </PreviewView>

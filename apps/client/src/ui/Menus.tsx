@@ -10,6 +10,7 @@ import { LANGS, className, classTagline, itemName, placeName, skillDesc, skillNa
 import { QUALITY_TIERS } from '../render/quality';
 import { useStore } from '../store';
 import { CLASS_ICON, Icon, ItemIcon, Mark } from './Icon';
+import { IconButton, Pips, Ribbon, Sheet, Stepper } from './kit';
 
 const ONLINE = import.meta.env.VITE_ONLINE === '1';
 
@@ -23,39 +24,37 @@ export function MainMenu() {
     sfx.click();
     fn();
   };
+  const items: [string, () => void][] = [
+    ...(canContinue ? [[t('menu.continue'), () => continueLocalGame()] as [string, () => void]] : []),
+    [t('menu.single'), () => set({ screen: 'setup', setupMode: 'single' })],
+    [t('menu.local'), () => set({ screen: 'setup', setupMode: 'local' })],
+    ...(ONLINE ? [[t('menu.online'), () => undefined] as [string, () => void]] : []),
+    [t('menu.bestiary'), () => set({ screen: 'gallery' })],
+    [t('menu.help'), () => set({ modal: 'help' })],
+    [t('menu.settings'), () => set({ modal: 'settings' })],
+  ];
   return (
-    <div className="menu-screen screen">
+    <div className="screen menu-screen">
       <Suspense fallback={<div className="menu-hero" />}>
         <MenuHeroes />
       </Suspense>
+      <div className="menu-shade" />
       <h1 className="logo">
-        <span>RANDOM</span>
-        <span className="logo-2">PARTY</span>
+        <span className="logo-1">Random</span>
+        <span className="logo-2">Party</span>
+        <span className="logo-rule" />
       </h1>
       <nav className="menu-list">
-        {canContinue && (
-          <button className="menu-item" onClick={go(() => continueLocalGame())}>
-            {t('menu.continue')}
+        {items.map(([label, fn], i) => (
+          <button key={label} className={`menu-item ${i === 0 ? 'first' : ''}`} onClick={go(fn)} style={{ animationDelay: `${0.08 * i + 0.2}s` }}>
+            <i className="gem" />
+            {label}
           </button>
-        )}
-        <button className="menu-item" onClick={go(() => set({ screen: 'setup', setupMode: 'local' }))}>
-          {t('menu.local')}
-        </button>
-        <button className="menu-item" onClick={go(() => set({ screen: 'setup', setupMode: 'single' }))}>
-          {t('menu.single')}
-        </button>
-        {ONLINE && <button className="menu-item">{t('menu.online')}</button>}
-        <button className="menu-item" onClick={go(() => set({ screen: 'gallery' }))}>
-          {t('menu.bestiary')}
-        </button>
-        <button className="menu-item" onClick={go(() => set({ modal: 'help' }))}>
-          {t('menu.help')}
-        </button>
-        <button className="menu-item" onClick={go(() => set({ modal: 'settings' }))}>
-          {t('menu.settings')}
-        </button>
+        ))}
       </nav>
-      <LangSwitch />
+      <div className="menu-foot">
+        <LangSwitch />
+      </div>
     </div>
   );
 }
@@ -64,15 +63,7 @@ function LangSwitch() {
   const settings = useStore((s) => s.settings);
   const set = useStore((s) => s.set);
   const cur = settings.lang ?? (navigator.language?.toLowerCase().startsWith('th') ? 'th' : 'en');
-  return (
-    <div className="seg lang-switch" role="group" aria-label="Language">
-      {LANGS.map((l) => (
-        <button key={l} className={cur === l ? 'on' : ''} lang={l} onClick={() => set({ settings: { ...settings, lang: l } })}>
-          {l === 'th' ? 'ไทย' : 'English'}
-        </button>
-      ))}
-    </div>
-  );
+  return <Stepper value={cur} options={LANGS} label={(l) => (l === 'th' ? 'ไทย' : 'English')} onChange={(l) => set({ settings: { ...settings, lang: l } })} />;
 }
 
 interface Slot {
@@ -84,6 +75,32 @@ interface Slot {
 
 const DEFAULT_NAMES = ['Pip', 'Mira', 'Bram', 'Juno'];
 const AI_NAMES = ['Sir Bumble', 'Hexa', 'Nibbles', 'Dame Clank'];
+
+export const STAT_ICON = { hp: 'heart', at: 'attack', df: 'defend', mg: 'magic', sp: 'fast' } as const;
+
+const STAT_ROWS: [UiKey, 'hp' | 'at' | 'df' | 'mg' | 'sp', number][] = [
+  ['stat.hp', 'hp', 80],
+  ['stat.at', 'at', 20],
+  ['stat.df', 'df', 20],
+  ['stat.mg', 'mg', 20],
+  ['stat.sp', 'sp', 20],
+];
+
+export function StatList({ stats, hpNow }: { stats: { hp: number; at: number; df: number; mg: number; sp: number }; hpNow?: number }) {
+  const t = useT();
+  return (
+    <div className="stat-list">
+      {STAT_ROWS.map(([k, s, max]) => (
+        <div key={k} className={`stat-row ${s}`}>
+          <Icon name={STAT_ICON[s]} size={22} />
+          <span className="stat-name">{t(k)}</span>
+          <Pips value={stats[s]} max={max} />
+          <b className="stat-num">{s === 'hp' && hpNow !== undefined ? `${hpNow}/${stats.hp}` : stats[s]}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function Setup() {
   const mode = useStore((s) => s.setupMode);
@@ -108,162 +125,143 @@ export function Setup() {
     startLocalGame({ players: active.map((s) => ({ name: s.name, classId: s.classId, control: s.control })), maxRounds: rounds, mapId: 'cloverhart' });
   };
   const cls = CLASSES[slots[sel].classId];
+  const pickClass = (id: string) => {
+    sfx.click();
+    upd(sel, { classId: id });
+    setCheer((c) => c + 1);
+  };
   return (
-    <div className="setup-screen screen">
-      <header className="setup-head">
-        <button className="btn" onClick={() => set({ screen: 'menu' })}>
-          <Icon name="back" size={18} /> {t('setup.back')}
-        </button>
-        <h2>
-          {mode === 'single' ? t('setup.title.single') : t('setup.title.local')} · {t('setup.subtitle')}
-        </h2>
-        <div className="rounds">
-          {t('setup.rounds')}
-          {[8, 12, 20].map((r) => (
-            <button key={r} className={`chip ${rounds === r ? 'on' : ''}`} onClick={() => setRounds(r)}>
-              {r}
-            </button>
-          ))}
-        </div>
-      </header>
-      <div className="setup-body">
-        <div className="slots">
-          {slots.map((s, i) => (
-            <div key={i} className={`slot ${s.on ? '' : 'off'} ${sel === i ? 'sel' : ''}`} style={{ ['--pc' as never]: PLAYER_COLORS[i] }} onClick={() => s.on && setSel(i)}>
-              <div className="slot-color">
-                <Mark i={i} color={PLAYER_COLORS[i]} size={22} /> P{i + 1}
-              </div>
-              {s.on ? (
-                <>
-                  <input value={s.name} maxLength={16} onChange={(e) => upd(i, { name: e.target.value })} aria-label={`P${i + 1}`} />
-                  <div className="slot-class">
-                    <Icon name={CLASS_ICON[s.classId]} size={16} /> {className(s.classId)}
-                  </div>
-                  <div className="seg">
-                    <button className={s.control === 'human' ? 'on' : ''} onClick={() => upd(i, { control: 'human', name: DEFAULT_NAMES[i] })}>
-                      <Icon name="human" size={16} /> {t('setup.human')}
-                    </button>
-                    <button className={s.control === 'ai' ? 'on' : ''} onClick={() => upd(i, { control: 'ai', name: AI_NAMES[i] })}>
-                      <Icon name="cpu" size={16} /> {t('setup.cpu')}
-                    </button>
-                  </div>
-                  {i > 1 && (
-                    <button className="link" onClick={() => (upd(i, { on: false }), setSel(0))}>
-                      {t('setup.remove')}
-                    </button>
-                  )}
-                </>
-              ) : (
-                <button className="btn" onClick={() => (upd(i, { on: true }), setSel(i))}>
-                  <Icon name="plus" size={16} /> {t('setup.add')}
+    <div className="screen setup-screen">
+      <div className="setup-shade" />
+      <IconButton icon="back" label={t('setup.back')} className="corner-back" onClick={() => set({ screen: 'menu' })} />
+      <div className="setup-title">
+        <Ribbon>{mode === 'single' ? t('setup.title.single') : t('setup.title.local')}</Ribbon>
+        <p>{t('setup.subtitle')}</p>
+      </div>
+
+      <div className="party">
+        {slots.map((s, i) =>
+          s.on ? (
+            <div key={i} className={`party-slot ${sel === i ? 'sel' : ''}`} style={{ ['--pc' as never]: PLAYER_COLORS[i] }} onClick={() => setSel(i)}>
+              <span className="party-crest">
+                <Icon name={CLASS_ICON[s.classId]} size={30} />
+              </span>
+              <span className="party-mid">
+                <span className="party-tag">
+                  <Mark i={i} color={PLAYER_COLORS[i]} size={14} /> P{i + 1} · {className(s.classId)}
+                </span>
+                <input value={s.name} maxLength={16} onChange={(e) => upd(i, { name: e.target.value })} aria-label={`P${i + 1}`} />
+              </span>
+              <button
+                className={`ctl-toggle ${s.control}`}
+                title={s.control === 'human' ? t('setup.human') : t('setup.cpu')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  sfx.click();
+                  upd(i, s.control === 'human' ? { control: 'ai', name: AI_NAMES[i] } : { control: 'human', name: DEFAULT_NAMES[i] });
+                }}
+              >
+                <Icon name={s.control === 'human' ? 'human' : 'cpu'} size={20} />
+                <small>{s.control === 'human' ? t('setup.human') : t('setup.cpu')}</small>
+              </button>
+              {i > 1 && (
+                <button
+                  className="party-x"
+                  aria-label={t('setup.remove')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    upd(i, { on: false });
+                    setSel(0);
+                  }}
+                >
+                  <Icon name="close" size={14} />
                 </button>
               )}
             </div>
+          ) : (
+            <button key={i} className="party-slot empty" onClick={() => (sfx.click(), upd(i, { on: true }), setSel(i))}>
+              <Icon name="plus" size={22} /> {t('setup.add')}
+            </button>
+          ),
+        )}
+      </div>
+
+      <div className="hero-stage">
+        <Suspense fallback={<div className="class-preview" />}>
+          <ClassPreview classId={cls.id} sel={sel} cheer={cheer} />
+        </Suspense>
+      </div>
+
+      <div className="class-sheet" style={{ ['--c' as never]: cls.color }}>
+        <h2 className="class-name">{className(cls.id)}</h2>
+        <p className="class-role">{classTagline(cls.id)}</p>
+        <StatList stats={cls.base} />
+        <div className="skill-line">
+          <span className="skill-gem">
+            <Icon name="skill" size={22} />
+          </span>
+          <span>
+            <b>{skillName(cls.skill)}</b>
+            <small>{skillDesc(cls.skill)}</small>
+          </span>
+        </div>
+        <div className="kit-row">
+          <small>{t('setup.starts')}</small>
+          {cls.startingItems.map((i) => (
+            <span key={i} className="socket" title={itemName(i)}>
+              <ItemIcon id={i} size={26} />
+            </span>
           ))}
         </div>
-        <div className="class-pick">
-          <Suspense fallback={<div className="class-preview" />}>
-            <ClassPreview classId={cls.id} sel={sel} cheer={cheer} />
-          </Suspense>
-          <div className="class-info">
-            <h3 style={{ color: cls.color }}>
-              <Icon name={CLASS_ICON[cls.id]} size={24} /> {className(cls.id)}
-            </h3>
-            <p className="muted">{classTagline(cls.id)}</p>
-            <Radar stats={cls.base} />
-            <p>
-              <b>
-                <Icon name="skill" size={16} /> {skillName(cls.skill)}
-              </b>{' '}
-              {skillDesc(cls.skill)}
-            </p>
-            <div className="starts">
-              <span className="muted small">{t('setup.starts')}</span>
-              {cls.startingItems.map((i) => (
-                <span key={i} className="start-item" title={itemName(i)}>
-                  <ItemIcon id={i} size={22} /> {itemName(i)}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="class-grid">
-            {CLASS_ORDER.map((id) => (
-              <button
-                key={id}
-                className={`class-card ${slots[sel].classId === id ? 'on' : ''}`}
-                style={{ ['--c' as never]: CLASSES[id].color }}
-                onClick={() => {
-                  sfx.click();
-                  upd(sel, { classId: id });
-                  setCheer((c) => c + 1);
-                }}
-              >
-                <Icon name={CLASS_ICON[id]} size={28} />
-                <span>{className(id)}</span>
+      </div>
+
+      <div className="class-wheel">
+        {CLASS_ORDER.map((id) => (
+          <button key={id} className={`class-coin ${slots[sel].classId === id ? 'on' : ''}`} style={{ ['--c' as never]: CLASSES[id].color }} onClick={() => pickClass(id)} aria-label={className(id)}>
+            <span className="coin-disc">
+              <Icon name={CLASS_ICON[id]} size={34} />
+            </span>
+            <span className="coin-name">{className(id)}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="setup-go">
+        <div className="rounds-pick">
+          <small>
+            {t('setup.rounds')} · {placeName(MAPS.cloverhart.name)}
+          </small>
+          <div className="round-coins">
+            {[8, 12, 20].map((r) => (
+              <button key={r} className={rounds === r ? 'on' : ''} onClick={() => (sfx.click(), setRounds(r))}>
+                {r}
               </button>
             ))}
           </div>
         </div>
-      </div>
-      <footer className="setup-foot">
-        <span className="muted">
-          {t('setup.map')}: {placeName(MAPS.cloverhart.name)}
-        </span>
-        <button className="btn big primary" disabled={!valid} onClick={start}>
-          {t('setup.start')} <Icon name="next" />
+        <button className="btn primary huge" disabled={!valid} onClick={start}>
+          {t('setup.start')}
         </button>
-      </footer>
+      </div>
     </div>
   );
 }
 
-const STAT_ROWS: [UiKey, 'hp' | 'at' | 'df' | 'mg' | 'sp', number][] = [
-  ['stat.hp', 'hp', 80],
-  ['stat.at', 'at', 20],
-  ['stat.df', 'df', 20],
-  ['stat.mg', 'mg', 20],
-  ['stat.sp', 'sp', 20],
-];
-
-export function Radar({ stats }: { stats: { hp: number; at: number; df: number; mg: number; sp: number } }) {
-  const t = useT();
-  const pt = (i: number, r: number) => {
-    const a = -Math.PI / 2 + (i / 5) * Math.PI * 2;
-    return [60 + Math.cos(a) * r, 58 + Math.sin(a) * r] as const;
-  };
-  const poly = (r: (i: number) => number) => STAT_ROWS.map((_, i) => pt(i, r(i)).join(',')).join(' ');
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <svg className="radar" viewBox="0 0 120 120" role="img" aria-label={STAT_ROWS.map(([k, s]) => `${t(k)} ${stats[s]}`).join(', ')}>
-      {[1, 0.66, 0.33].map((f) => (
-        <polygon key={f} points={poly(() => 40 * f)} className="radar-grid" />
-      ))}
-      <polygon points={poly((i) => 40 * Math.min(1, stats[STAT_ROWS[i][1]] / STAT_ROWS[i][2]))} className="radar-fill" />
-      {STAT_ROWS.map(([k, s], i) => {
-        const [x, y] = pt(i, 53);
-        return (
-          <text key={k} x={x} y={y} className="radar-label" textAnchor="middle" dominantBaseline="middle">
-            {t(k)} {stats[s]}
-          </text>
-        );
-      })}
-    </svg>
+    <div className="opt-row">
+      <span>{label}</span>
+      {children}
+    </div>
   );
 }
 
-export function StatBars({ stats }: { stats: { hp: number; at: number; df: number; mg: number; sp: number } }) {
-  const t = useT();
+function Slider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   return (
-    <div className="statbars">
-      {STAT_ROWS.map(([k, s, max]) => (
-        <div key={k} className="statbar">
-          <span>{t(k)}</span>
-          <div className="bar">
-            <div style={{ width: `${Math.min(100, (stats[s] / max) * 100)}%` }} />
-          </div>
-          <b>{stats[s]}</b>
-        </div>
-      ))}
-    </div>
+    <span className="slider" style={{ ['--v' as never]: `${value * 100}%` }}>
+      <input type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(+e.target.value)} />
+      <b>{Math.round(value * 10)}</b>
+    </span>
   );
 }
 
@@ -275,75 +273,44 @@ export function SettingsPanel() {
     set({ settings: { ...settings, ...p } });
     setTimeout(applyVolumes, 0);
   };
+  const onOff = (v: boolean) => (v ? t('settings.on') : t('settings.off'));
   return (
-    <div className="panel settings-panel">
-      <h2>{t('settings.title')}</h2>
-      <label className="setting">
-        {t('settings.language')}
+    <Sheet title={t('settings.title')} className="settings-panel">
+      <Row label={t('settings.language')}>
         <LangSwitch />
-      </label>
-      <label className="setting">
-        {t('settings.music')}
-        <input type="range" min={0} max={1} step={0.05} value={settings.music} onChange={(e) => upd({ music: +e.target.value })} />
-      </label>
-      <label className="setting">
-        {t('settings.sfx')}
-        <input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => (upd({ sfx: +e.target.value }), sfx.click())} />
-      </label>
-      <label className="setting">
-        {t('settings.speed')}
-        <div className="seg">
-          {[0.75, 1, 1.5, 2].map((v) => (
-            <button key={v} className={settings.speed === v ? 'on' : ''} onClick={() => upd({ speed: v })}>
-              {v}x
-            </button>
-          ))}
-        </div>
-      </label>
-      <label className="setting">
-        {t('settings.quality')}
-        <div className="seg">
-          {QUALITY_TIERS.map((q) => (
-            <button key={q} className={settings.quality === q ? 'on' : ''} onClick={() => (set({ qualityCap: null }), upd({ quality: q }))}>
-              {t(`quality.${q}` as UiKey)}
-            </button>
-          ))}
-        </div>
-      </label>
-      <label className="setting">
-        {t('settings.aiBattles')}
-        <div className="seg">
-          {(['full', 'short', 'skip'] as const).map((m) => (
-            <button key={m} className={(settings.aiBattles ?? 'short') === m ? 'on' : ''} onClick={() => upd({ aiBattles: m })}>
-              {t(m === 'full' ? 'settings.full' : m === 'short' ? 'settings.fast' : 'settings.skip')}
-            </button>
-          ))}
-        </div>
-      </label>
-      <label className="setting">
-        {t('settings.reduceMotion')}
-        <div className="seg">
-          {[false, true].map((v) => (
-            <button key={String(v)} className={!!settings.reduceMotion === v ? 'on' : ''} onClick={() => upd({ reduceMotion: v })}>
-              {v ? t('settings.on') : t('settings.off')}
-            </button>
-          ))}
-        </div>
-      </label>
-      <label className="setting">
-        {t('settings.tips')}
-        <div className="seg">
-          {[true, false].map((v) => (
-            <button key={String(v)} className={(settings.tips !== false) === v ? 'on' : ''} onClick={() => upd({ tips: v })}>
-              {v ? t('settings.on') : t('settings.off')}
-            </button>
-          ))}
-        </div>
-      </label>
-      <button className="btn primary" onClick={() => set({ modal: null })}>
-        {t('settings.done')}
-      </button>
-    </div>
+      </Row>
+      <Row label={t('settings.music')}>
+        <Slider value={settings.music} onChange={(v) => upd({ music: v })} />
+      </Row>
+      <Row label={t('settings.sfx')}>
+        <Slider value={settings.sfx} onChange={(v) => (upd({ sfx: v }), sfx.click())} />
+      </Row>
+      <Row label={t('settings.speed')}>
+        <Stepper value={settings.speed} options={[0.75, 1, 1.5, 2]} label={(v) => `${v}×`} onChange={(v) => upd({ speed: v })} />
+      </Row>
+      <Row label={t('settings.quality')}>
+        <Stepper value={settings.quality} options={QUALITY_TIERS} label={(q) => t(`quality.${q}` as UiKey)} onChange={(q) => (set({ qualityCap: null }), upd({ quality: q }))} />
+      </Row>
+      <Row label={t('settings.aiBattles')}>
+        <Stepper
+          value={settings.aiBattles ?? 'short'}
+          options={['full', 'short', 'skip'] as const}
+          label={(m) => t(m === 'full' ? 'settings.full' : m === 'short' ? 'settings.fast' : 'settings.skip')}
+          onChange={(m) => upd({ aiBattles: m })}
+        />
+      </Row>
+      <Row label={t('settings.reduceMotion')}>
+        <Stepper value={!!settings.reduceMotion} options={[false, true]} label={onOff} onChange={(v) => upd({ reduceMotion: v })} />
+      </Row>
+      <Row label={t('settings.tips')}>
+        <Stepper value={settings.tips !== false} options={[true, false]} label={onOff} onChange={(v) => upd({ tips: v })} />
+      </Row>
+      <div className="sheet-actions">
+        <button className="btn primary" onClick={() => set({ modal: null })}>
+          {t('settings.done')}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -358,59 +325,72 @@ export function HelpPanel() {
     ['trap', 'help.trap'],
     ['boss', 'help.boss'],
   ];
+  const cell = (v: string, good?: boolean, bad?: boolean) => <span className={good ? 'good' : bad ? 'bad' : ''}>{v}</span>;
   return (
-    <div className="panel help">
-      <h2>{t('help.title')}</h2>
+    <Sheet title={t('help.title')} className="help-panel">
       <p>{t('help.intro')}</p>
       <h3>{t('help.spaces')}</h3>
-      <ul className="space-list">
+      <div className="space-grid">
         {spaces.map(([icon, k]) => (
-          <li key={k}>
-            <Icon name={icon} size={22} /> {t(k)}
-          </li>
+          <div key={k}>
+            <span className="socket">
+              <Icon name={icon} size={24} />
+            </span>
+            <span>{t(k)}</span>
+          </div>
         ))}
-      </ul>
+      </div>
       <h3>{t('help.battle')}</h3>
       <p>{t('help.battleText')}</p>
       <div className="matrix">
         <span />
         <b>
-          <Icon name="defend" size={18} /> {t('def.defend')}
+          <Icon name="defend" size={20} /> {t('def.defend')}
         </b>
         <b>
-          <Icon name="counter" size={18} /> {t('def.counter')}
+          <Icon name="counter" size={20} /> {t('def.counter')}
         </b>
         <b>
-          <Icon name="magicDefend" size={18} /> {t('def.magicDefend')}
+          <Icon name="magicDefend" size={20} /> {t('def.magicDefend')}
         </b>
         <b>
-          <Icon name="attack" size={18} /> {t('off.attack')}
+          <Icon name="attack" size={20} /> {t('off.attack')}
         </b>
-        <span className="good">{t('help.best')}</span>
-        <span className="bad">x1.8</span>
-        <span>x1.4</span>
+        {cell(t('help.best'), true)}
+        {cell('×1.8', false, true)}
+        {cell('×1.4')}
         <b>
-          <Icon name="strike" size={18} /> {t('off.strike')}
+          <Icon name="strike" size={20} /> {t('off.strike')}
         </b>
-        <span>x1.6</span>
-        <span className="good">{t('help.reflected')}</span>
-        <span>x1.7</span>
+        {cell('×1.6')}
+        {cell(t('help.reflected'), true)}
+        {cell('×1.7')}
         <b>
-          <Icon name="magic" size={18} /> {t('off.magic')}
+          <Icon name="magic" size={20} /> {t('off.magic')}
         </b>
-        <span>x1.4</span>
-        <span className="bad">x1.8</span>
-        <span className="good">{t('help.best')}</span>
+        {cell('×1.4')}
+        {cell('×1.8', false, true)}
+        {cell(t('help.best'), true)}
       </div>
-      <p className="muted small">{t('help.fine')}</p>
+      <p className="fine">{t('help.fine')}</p>
       <h3>{t('help.keys')}</h3>
-      <p className="muted small">{t('help.keysText')}</p>
-      <button className="btn primary" onClick={() => set({ modal: null })}>
-        {t('help.ok')}
-      </button>
-    </div>
+      <p className="fine">{t('help.keysText')}</p>
+      <div className="sheet-actions">
+        <button className="btn primary" onClick={() => set({ modal: null })}>
+          {t('help.ok')}
+        </button>
+      </div>
+    </Sheet>
   );
 }
+
+const AWARD_KEYS: Record<string, [UiKey, UiKey, string]> = {
+  slayer: ['award.slayer', 'award.slayerText', 'monster'],
+  hitter: ['award.hitter', 'award.hitterText', 'strike'],
+  trap: ['award.trap', 'award.trapText', 'trap'],
+  rich: ['award.rich', 'award.richText', 'gold'],
+  level: ['award.level', 'award.levelText', 'level'],
+};
 
 export function Results() {
   const shown = useStore((s) => s.shown);
@@ -434,32 +414,33 @@ export function Results() {
   const done = count >= ranked.length;
   const awards = computeAwards(shown, stats);
   const award = (a: Award) => {
-    const k = { slayer: ['award.slayer', 'award.slayerText'], hitter: ['award.hitter', 'award.hitterText'], trap: ['award.trap', 'award.trapText'], rich: ['award.rich', 'award.richText'], level: ['award.level', 'award.levelText'] }[a.id] as [UiKey, UiKey];
-    const icon = { slayer: 'monster', hitter: 'strike', trap: 'trap', rich: 'gold', level: 'level' }[a.id];
+    const [title, text, icon] = AWARD_KEYS[a.id];
     return (
       <div key={a.id} className="award">
-        <Icon name={icon} size={30} />
-        <span>
-          <b>{t(k[0])}</b>
-          <span>
-            {a.player.name} · {t(k[1], { n: a.value })}
-          </span>
+        <span className="award-medal">
+          <Icon name={icon} size={30} />
         </span>
+        <b>{t(title)}</b>
+        <small>
+          {a.player.name} · {t(text, { n: a.value })}
+        </small>
       </div>
     );
   };
   return (
-    <div className="results-screen screen" onClick={() => !done && set({ ending: { ...ending, skipped: true } })}>
-      <h1 className="logo small">
-        <span>{done ? t('end.winner', { name: ranked[0].p.name }) : t('results.title')}</span>
-      </h1>
+    <div className="screen results-screen" onClick={() => !done && set({ ending: { ...ending, skipped: true } })}>
+      <div className="results-head">
+        <h1 className="title-gold">{done ? t('end.winner', { name: ranked[0].p.name }) : t('results.title')}</h1>
+      </div>
       <div className="podium-list">
         {ranked.map(({ p, score }, rank) => {
           const visible = ranked.length - count <= rank;
           return (
             <div key={p.id} className={`result-row r${rank} ${visible ? 'in' : ''}`} style={{ ['--pc' as never]: p.color }}>
-              <span className="rank">{rank === 0 ? <Icon name="crown" size={28} /> : t('end.rank', { n: rank + 1 })}</span>
-              <Mark i={shown.players.indexOf(p)} color={p.color} size={20} />
+              <span className="rank">{rank === 0 ? <Icon name="crown" size={30} /> : rank + 1}</span>
+              <span className="result-crest">
+                <Icon name={CLASS_ICON[p.classId] ?? 'sword'} size={26} />
+              </span>
               <span className="who">
                 <b>{p.name}</b>
                 <small>
@@ -469,27 +450,25 @@ export function Results() {
               <span className="score-bar">
                 <span style={{ width: visible ? `${(score / Math.max(1, ranked[0].score)) * 100}%` : 0 }} />
               </span>
-              <b className="score">{visible ? <CountUp to={score} /> : 0}G</b>
+              <b className="score">
+                {visible ? <CountUp to={score} /> : 0}
+                <Icon name="gold" size={18} />
+              </b>
             </div>
           );
         })}
       </div>
+      {done && <div className="award-row">{awards.map(award)}</div>}
       {done && (
-        <div className="awards">
-          <h3>{t('end.awards')}</h3>
-          <div className="award-grid">{awards.map(award)}</div>
-        </div>
-      )}
-      {done && (
-        <div className="row">
+        <div className="results-actions">
           <button
-            className="btn big primary"
+            className="btn primary big"
             onClick={() => {
               sfx.click();
               playAgain();
             }}
           >
-            <Icon name="dice" /> {t('end.again')}
+            {t('end.again')}
           </button>
           <button
             className="btn big"

@@ -53,7 +53,7 @@ await shot('01-menu');
 await page.getByText('Bestiary').click();
 await page.waitForTimeout(2500);
 await shot('02-gallery');
-await page.getByText('Back').first().click();
+await page.locator('.corner-back').click();
 await page.waitForTimeout(1000);
 
 await page.getByText('Single Player vs AI').click();
@@ -120,9 +120,11 @@ for (let i = 0; i < 400 && taken.size < 17; i++) {
     if (s.hit) await shot('10-battle-hit');
     if (s.result) await shot('11-battle-result');
     if (s.card) {
+      if (!taken.has('07-battle-cards')) await page.waitForTimeout(800);
       await shot('07-battle-cards');
       await act('card');
     } else if (s.cmd) {
+      if (!taken.has('08-battle-commands')) await page.waitForTimeout(800);
       await shot('08-battle-commands');
       await act('cmd');
     }
