@@ -13,6 +13,7 @@ import {
   type NewGameOptions,
 } from '@rp/core';
 import { playMusic, sfx } from '../audio';
+import { IMPACT_AT } from '../rig/types';
 import { startTimelineTicker, timeline } from '../present/timeline';
 import { useStore } from '../store';
 
@@ -233,27 +234,28 @@ async function present(e: GameEvent, final: GameState) {
       sfx.card();
       await wait(1000);
       const fx: import('../store').BattleFx[] = [];
+      const sounds: (() => void)[] = [];
       let id = Date.now();
       if (r.gaveUp) {
         fx.push({ id: id++, kind: 'giveUp', side: defSide, text: 'GIVE UP' });
-        sfx.miss();
+        sounds.push(sfx.miss);
       } else if (r.damageToAttacker) {
         fx.push({ id: id++, kind: 'counter', side: atkSide, amount: r.damageToAttacker, text: 'COUNTER!' });
-        sfx.counter();
+        sounds.push(sfx.counter);
       } else if (r.offense === 'magic' && r.damageToDefender) {
         fx.push({ id: id++, kind: 'magic', side: defSide, amount: r.damageToDefender || undefined });
-        sfx.magic();
+        sounds.push(sfx.magic);
       } else if (r.damageToDefender) {
         fx.push({ id: id++, kind: 'hit', side: defSide, amount: r.damageToDefender, text: r.offense === 'strike' ? 'STRIKE!' : undefined });
-        if (r.offense === 'strike' || r.damageToDefender > b[defSide].maxHp * 0.3) sfx.bigHit();
-        else sfx.hit();
+        if (r.offense === 'strike' || r.damageToDefender > b[defSide].maxHp * 0.3) sounds.push(sfx.bigHit);
+        else sounds.push(sfx.hit);
       } else if (r.offense !== 'skill') {
         fx.push({ id: id++, kind: 'miss', side: defSide, text: 'MISS' });
-        sfx.miss();
+        sounds.push(sfx.miss);
       }
       if (r.heal) {
         fx.push({ id: id++, kind: 'heal', side: atkSide, amount: r.heal });
-        sfx.heal();
+        sounds.push(sfx.heal);
       }
       if (r.statusApplied) fx.push({ id: id++, kind: 'status', side: r.statusApplied.target, text: r.statusApplied.status.toUpperCase() });
       if (r.offense === 'skill' && !r.damageToDefender && !r.heal && !r.statusApplied) fx.push({ id: id++, kind: 'skill', side: atkSide, text: r.notes.at(-1) ?? 'SKILL' });
@@ -262,7 +264,9 @@ async function present(e: GameEvent, final: GameState) {
       if (r.heal) b[atkSide].hp = Math.min(b[atkSide].maxHp, b[atkSide].hp + r.heal);
       b.history = [...b.history, r];
       st.setPres({ battle: b, fx, reveal: undefined });
-      await wait(1300);
+      const impact = IMPACT_AT[r.offense] * 1000;
+      void wait(impact).then(() => sounds.forEach((play) => play()));
+      await wait(1300 + impact);
       st.setPres({ fx: [] });
       const live = final.battles.find((x) => x.id === b.id);
       if (live && live.phase === 'paused') {

@@ -21,6 +21,7 @@ import {
 import { sfx } from '../audio';
 import { StageLights } from '../render/Lighting';
 import { groundRamp } from '../render/materials';
+import { IMPACT_AT } from '../rig/types';
 import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
 import { useStore } from '../store';
 
@@ -85,16 +86,26 @@ function BattleHeader({ battle }: { battle: BattleState }) {
 
 function animFor(side: 'a' | 'b', battle: BattleState, fxs: ReturnType<typeof useStore.getState>['pres']['fx'], result: boolean): FigureAnim {
   const now = performance.now();
-  if (battle[side].hp <= 0) return { kind: 'ko', t0: now - 1000 };
-  if (result && battle[side].hp > 0) return { kind: 'victory', t0: 0 };
-  for (const f of fxs) {
-    if (f.kind === 'counter') return f.side === side ? { kind: 'hit', t0: now + 250 } : { kind: 'attack', t0: now };
-    if (f.kind === 'hit') return f.side === side ? { kind: 'hit', t0: now + 200 } : { kind: 'attack', t0: now };
-    if (f.kind === 'magic') return f.side === side ? { kind: 'hit', t0: now + 400 } : { kind: 'cast', t0: now };
-    if (f.kind === 'miss') return f.side === side ? { kind: 'defend', t0: now } : { kind: 'attack', t0: now };
-    if ((f.kind === 'heal' || f.kind === 'skill') && f.side === side) return { kind: 'cast', t0: now };
+  const me = battle[side];
+  const r = fxs.length ? battle.history.at(-1) : undefined;
+  if (!r) {
+    if (me.hp <= 0) return { kind: 'ko', t0: now - 5000 };
+    if (result) return { kind: 'victory', t0: 0 };
+    return { kind: 'idle', t0: 0 };
   }
-  return { kind: 'idle', t0: 0 };
+  const impact = now + IMPACT_AT[r.offense] * 1000;
+  if (r.attacker === side) {
+    if (r.damageToAttacker) return { kind: me.hp <= 0 ? 'ko' : 'hitHeavy', t0: impact + 60, pre: r.offense };
+    return { kind: r.offense, t0: now };
+  }
+  if (r.gaveUp) return { kind: 'giveUp', t0: now };
+  if (r.damageToAttacker) return { kind: 'counter', t0: impact - 500 };
+  if (r.damageToDefender > 0) {
+    const heavy = r.offense === 'strike' || r.damageToDefender > me.maxHp * 0.3;
+    return { kind: me.hp <= 0 ? 'ko' : heavy ? 'hitHeavy' : 'hit', t0: impact, pre: r.defense };
+  }
+  if (r.offense === 'skill') return { kind: r.defense, t0: now };
+  return { kind: r.defense === 'defend' || r.defense === 'magicDefend' ? r.defense : 'dodge', t0: r.defense === 'defend' || r.defense === 'magicDefend' ? now : impact - 150, pre: r.defense };
 }
 
 const BACKDROP: Record<BattleState['kind'], [string, string, string]> = {
@@ -172,8 +183,8 @@ export function BattleScene({ battle }: { battle: BattleState }) {
   const fx = useStore((s) => s.pres.fx);
   const result = useStore((s) => !!s.pres.battleResult);
   const shown = useStore((s) => s.shown)!;
-  const animA = useMemo(() => animFor('a', battle, fx, result), [fx, result, battle.a.hp]);
-  const animB = useMemo(() => animFor('b', battle, fx, result), [fx, result, battle.b.hp]);
+  const animA = useMemo(() => animFor('a', battle, fx, result), [fx, result, battle.a.hp, battle.history.length]);
+  const animB = useMemo(() => animFor('b', battle, fx, result), [fx, result, battle.b.hp, battle.history.length]);
   const figure = (c: Combatant, anim: FigureAnim, facing: number) => {
     if (c.kind === 'player') {
       const p = playerById(shown, c.id)!;
@@ -238,15 +249,18 @@ function Fighter({ c, side, battle }: { c: Combatant; side: 'a' | 'b'; battle: B
 
 function FxLayer() {
   const fx = useStore((s) => s.pres.fx);
+  const battle = useShownBattle();
+  const last = fx.length ? battle?.history.at(-1) : undefined;
+  const delay = last ? IMPACT_AT[last.offense] : 0;
   return (
     <div className="fx-layer">
       {fx.map((f, i) => (
-        <div key={f.id} className={`fx fx-${f.kind} side-${f.side}`} style={{ animationDelay: `${i * 0.15}s` }}>
+        <div key={f.id} className={`fx fx-${f.kind} side-${f.side}`} style={{ animationDelay: `${delay + i * 0.15}s` }}>
           {f.text && <div className="fx-text">{f.text}</div>}
           {f.amount !== undefined && <div className="fx-num">{f.kind === 'heal' ? '+' : '-'}{f.amount}</div>}
         </div>
       ))}
-      {fx.some((f) => f.kind === 'hit' || f.kind === 'counter' || f.kind === 'magic') && <div key={fx[0]?.id} className="screen-flash" />}
+      {fx.some((f) => f.kind === 'hit' || f.kind === 'counter' || f.kind === 'magic') && <div key={fx[0]?.id} className="screen-flash" style={{ animationDelay: `${delay}s` }} />}
     </div>
   );
 }

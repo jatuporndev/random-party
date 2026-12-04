@@ -105,6 +105,26 @@ Four prototype creatures were built as procedural toon models, each with idle, w
 
 They are **stand-ins** that define silhouette, palette and proportions. They are not final assets. Their specs are in `art-pipeline/specs/*.json` and are the input to the production pipeline below.
 
+## 7a. Decision: code rig first (Phase 1a, 2026-12-04)
+
+The main pipeline is now a rig written in code, based on the ideas in `pptr/js/art/forge.js` but rendered live in 3D, not as pixel art. See `docs/PROTOTYPE_TO_GAME.md` part 3.
+
+- **Where it lives:** `apps/client/src/rig/`.
+  - `human.ts` builds the humanoid rig (20 joints).
+  - `blob.ts` builds the slime rig.
+  - `humanClips.ts` and the clips in `blob.ts` hold the keyframed moves.
+  - `ik.ts` is the two-bone IK for arms and legs, plus weapon aiming.
+  - `controller.ts` plays the clips: crossfades, events, springs for the cape and plume, and blinking.
+- **Interface:** every figure is driven through `FigureHandle` (`play`, `until`, `socket`, `setTimeScale`). A CC0 GLB character can replace a code rig behind the same interface without touching the battle or board code.
+- **Budget:** at most 6,000 triangles and 26 meshes per character, enforced by `apps/client/test/rig.test.ts`.
+- **Done so far:**
+  - **Warrior:** 16 clips.
+  - **Slime family:** Jellop, Magmallow and Goldhopper, 12 clips.
+  - **Everything else:** still uses the Phase 1 stand-ins until the owner approves the sample.
+- **Fallback:** if the owner scores the sample below 6/10 after two rounds of fixes, switch to CC0 GLB packs (KayKit, Quaternius) behind `FigureHandle`.
+
+The paid steps below (image model, Tripo) are optional. Use them only if a later phase wants more detail than the code rig can give.
+
 ## 8. Production pipeline (Phase 5)
 
 1. **Spec.** Write `art-pipeline/specs/<id>.json`: look, palette, proportions, rig, animations.

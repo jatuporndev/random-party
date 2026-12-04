@@ -1,14 +1,80 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CLASSES, CLASS_ORDER, MONSTERS, PLAYER_COLORS, SKILLS, type MonsterDef } from '@rp/core';
 import { sfx } from '../audio';
 import { groundRamp } from '../render/materials';
 import { PreviewCamera, PreviewView } from '../render/Stage';
-import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
+import type { RigController } from '../rig/controller';
+import { RigFigure } from '../rig/RigFigure';
+import { CLIP_NAMES } from '../rig/types';
+import { HeroFigure, MonsterFigure, heroRig, monsterRig, type FigureAnim } from '../scene/Figures';
 import { useStore } from '../store';
 import { StatBars } from './Menus';
 
 type Entry = { kind: 'hero'; id: string } | { kind: 'monster'; id: string };
-const ANIMS: FigureAnim['kind'][] = ['idle', 'walk', 'attack', 'cast', 'defend', 'hit', 'victory', 'ko'];
+
+function PoseControls({ rig, clip }: { rig: React.RefObject<RigController>; clip: string }) {
+  const [speed, setSpeed] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(1);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const c = rig.current;
+      if (!c) return;
+      setDur(c.duration);
+      setT(c.time % c.duration);
+    }, 60);
+    return () => clearInterval(id);
+  }, [rig]);
+  useEffect(() => {
+    rig.current?.setTimeScale(speed);
+  }, [rig, speed, clip]);
+  useEffect(() => {
+    if (rig.current) rig.current.paused = paused;
+  }, [rig, paused, clip]);
+  const step = (d: number) => {
+    setPaused(true);
+    const c = rig.current;
+    if (!c) return;
+    c.paused = true;
+    c.seek((c.time % c.duration) + d);
+  };
+  return (
+    <div className="row pose-room">
+      {[1, 0.25].map((k) => (
+        <button key={k} className={`chip ${speed === k ? 'on' : ''}`} onClick={() => setSpeed(k)}>
+          {k}×
+        </button>
+      ))}
+      <button className="chip" onClick={() => setPaused(!paused)}>
+        {paused ? '▶' : '⏸'}
+      </button>
+      <button className="chip" onClick={() => step(-1 / 30)}>
+        −1f
+      </button>
+      <button className="chip" onClick={() => step(1 / 30)}>
+        +1f
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={dur}
+        step={1 / 60}
+        value={t}
+        onChange={(e) => {
+          setPaused(true);
+          const c = rig.current;
+          if (!c) return;
+          c.paused = true;
+          c.seek(Number(e.target.value));
+        }}
+      />
+      <span className="muted small">
+        {t.toFixed(2)}s / {dur.toFixed(2)}s
+      </span>
+    </div>
+  );
+}
 
 export function Gallery() {
   const set = useStore((s) => s.set);
@@ -24,6 +90,8 @@ export function Gallery() {
   const m: MonsterDef | undefined = sel.kind === 'monster' ? MONSTERS[sel.id] : undefined;
   const c = sel.kind === 'hero' ? CLASSES[sel.id] : undefined;
   const boss = m?.category === 'boss';
+  const rigRef = useRef<RigController>(null);
+  const rig = sel.kind === 'hero' ? heroRig(sel.id, PLAYER_COLORS[0]) : monsterRig(m!);
   return (
     <div className="gallery-screen">
       <header className="setup-head">
@@ -55,7 +123,9 @@ export function Gallery() {
               <meshToonMaterial color="#8fd16a" gradientMap={groundRamp} />
             </mesh>
             <group rotation={[0, (turn * Math.PI) / 4, 0]}>
-              {sel.kind === 'hero' ? (
+              {rig ? (
+                <RigFigure key={sel.id} ref={rigRef} kind={rig} anim={anim} scale={sel.kind === 'hero' ? 1.4 : m!.look.scale * 1.5} />
+              ) : sel.kind === 'hero' ? (
                 <HeroFigure classId={sel.id} color={PLAYER_COLORS[0]} anim={anim} scale={1.4} />
               ) : (
                 <MonsterFigure monster={m!} anim={anim} facing={1} scale={boss ? 1 : 1.5} />
@@ -64,12 +134,13 @@ export function Gallery() {
           </PreviewView>
           <div className="gallery-controls">
             <div className="row">
-              {ANIMS.map((a) => (
+              {CLIP_NAMES.map((a) => (
                 <button key={a} className={`chip ${anim.kind === a ? 'on' : ''}`} onClick={() => setAnim({ kind: a, t0: performance.now() })}>
                   {a}
                 </button>
               ))}
             </div>
+            {rig && <PoseControls rig={rigRef} clip={`${sel.id}:${anim.kind}:${anim.t0}`} />}
             <div className="row">
               <button className="btn sm" onClick={() => setTurn(turn - 1)}>
                 ⟲ Rotate

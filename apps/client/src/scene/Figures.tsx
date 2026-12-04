@@ -3,9 +3,32 @@ import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { MonsterDef } from '@rp/core';
+import { RigFigure, type RigKind } from '../rig/RigFigure';
+import type { ClipName, FigureAnim } from '../rig/types';
 import { INK, addFresnelRim, fresnelRimKey, glowColor, toonRamp, useMeshOutlines } from '../render/materials';
 
-export type FigureAnim = { kind: 'idle' | 'attack' | 'hit' | 'cast' | 'defend' | 'ko' | 'walk' | 'victory'; t0: number };
+export type { FigureAnim } from '../rig/types';
+
+type LegacyKind = 'idle' | 'attack' | 'hit' | 'cast' | 'defend' | 'ko' | 'walk' | 'victory';
+
+const LEGACY: Record<ClipName, LegacyKind> = {
+  idle: 'idle',
+  walk: 'walk',
+  attack: 'attack',
+  strike: 'attack',
+  magic: 'cast',
+  skill: 'cast',
+  defend: 'defend',
+  counter: 'attack',
+  magicDefend: 'defend',
+  giveUp: 'defend',
+  dodge: 'defend',
+  hit: 'hit',
+  hitHeavy: 'hit',
+  useItem: 'cast',
+  victory: 'victory',
+  ko: 'ko',
+};
 
 const gradient = toonRamp([90, 160, 255]);
 
@@ -64,7 +87,7 @@ function useAnim(anim: FigureAnim | undefined, root: RefObject<THREE.Group>, fac
     if (!g) return;
     const t = clock.elapsedTime;
     const now = performance.now();
-    const a = anim ?? { kind: 'idle', t0: 0 };
+    const a = { kind: LEGACY[anim?.kind ?? 'idle'], t0: anim?.t0 ?? 0 };
     const dt = (now - a.t0) / 1000;
     g.position.set(0, 0, 0);
     g.rotation.set(0, 0, 0);
@@ -120,7 +143,21 @@ function useAnim(anim: FigureAnim | undefined, root: RefObject<THREE.Group>, fac
 const SKIN = ['#ffd9b8', '#f1c27d', '#c68642', '#8d5524'];
 const HAIR = ['#5a3825', '#f4d03f', '#c0392b', '#1b1b2f', '#ecf0f1', '#8e44ad'];
 
-export function HeroFigure({ classId, color, variant = 0, anim, facing = 1, scale = 1 }: { classId: string; color: string; variant?: number; anim?: FigureAnim; facing?: number; scale?: number }) {
+export function heroRig(classId: string, color: string, variant = 0): RigKind | null {
+  return classId === 'warrior' ? { type: 'warrior', color, variant } : null;
+}
+
+export function monsterRig(m: MonsterDef): RigKind | null {
+  return m.look.shape === 'slime' ? { type: 'blob', body: m.look.body, accent: m.look.accent } : null;
+}
+
+export function HeroFigure(props: { classId: string; color: string; variant?: number; anim?: FigureAnim; facing?: number; scale?: number }) {
+  const rig = heroRig(props.classId, props.color, props.variant);
+  if (rig) return <RigFigure kind={rig} anim={props.anim} scale={props.scale} />;
+  return <LegacyHero {...props} />;
+}
+
+function LegacyHero({ classId, color, variant = 0, anim, facing = 1, scale = 1 }: { classId: string; color: string; variant?: number; anim?: FigureAnim; facing?: number; scale?: number }) {
   const root = useRef<THREE.Group>(null!);
   const shell = useRef<THREE.Group>(null!);
   useAnim(anim, root, facing);
@@ -399,7 +436,14 @@ const CLASS_LOOK: Record<string, { body: string; boots: string; belt: string; ha
   },
 };
 
-export function MonsterFigure({ monster, anim, facing = -1, scale = 1 }: { monster: MonsterDef; anim?: FigureAnim; facing?: number; scale?: number }) {
+export function MonsterFigure(props: { monster: MonsterDef; anim?: FigureAnim; facing?: number; scale?: number }) {
+  const { monster } = props;
+  const rig = monsterRig(monster);
+  if (rig) return <RigFigure kind={rig} anim={props.anim} scale={monster.look.scale * (props.scale ?? 1)} />;
+  return <LegacyMonster {...props} />;
+}
+
+function LegacyMonster({ monster, anim, facing = -1, scale = 1 }: { monster: MonsterDef; anim?: FigureAnim; facing?: number; scale?: number }) {
   const root = useRef<THREE.Group>(null!);
   const shell = useRef<THREE.Group>(null!);
   useAnim(anim, root, facing, monster.look.shape === 'slime' ? 3 : 1);

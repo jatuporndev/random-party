@@ -1260,7 +1260,8 @@ span.legendary {
   position: absolute;
   inset: 0;
   background: #fff;
-  animation: flash 0.35s ease-out both;
+  opacity: 0;
+  animation: flash 0.35s ease-out forwards;
 }
 @keyframes flash {
   from {
