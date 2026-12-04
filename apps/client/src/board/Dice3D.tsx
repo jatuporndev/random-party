@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { BoardMap, GameState } from '@rp/core';
+import { t } from '../i18n';
 import { timeline } from '../present/timeline';
 import { useStore } from '../store';
 import { FACE_VALUES, diceArc, faceUpQuaternion } from './dice';
@@ -73,7 +74,7 @@ export function Dice3D({ map, origin }: { map: BoardMap; origin: (s: GameState, 
       {dice && !dice.rolling && dice.value != null && (
         <Html position={[0, 0.75, 0]} center zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
           <div className="dice-steps">
-            {dice.value} {dice.value === 1 ? 'step' : 'steps'}
+            {dice.value === 1 ? t('dice.step') : t('dice.steps', { n: dice.value })}
           </div>
         </Html>
       )}

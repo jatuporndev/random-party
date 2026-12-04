@@ -11,7 +11,11 @@ import { Dice3D } from '../board/Dice3D';
 import { BoardWorld, tileTop } from '../board/World';
 import { anchors } from '../fx/bus';
 import { FxStage } from '../fx/FxStage';
+import { INTRO, INTRO_SHORT } from '../cutscenes/intro';
+import { timeline } from '../present/timeline';
 import { useStore } from '../store';
+import { Icon, Mark } from '../ui/Icon';
+import { className, useT } from '../i18n';
 import { HeroFigure, type FigureAnim } from './Figures';
 
 const BoardActive = createContext(true);
@@ -63,6 +67,15 @@ export function pawnWorldPos(shown: GameState, map: BoardMap, playerId: string, 
   }
   const same = shown.players.filter((o) => o.position === p.position);
   const s = map.spaces[p.position];
+  const cer = useStore.getState().pres.ceremony;
+  if (cer && s.type === 'castle') {
+    const k = (now - cer.start) / cer.each - cer.order.indexOf(playerId);
+    const idx = same.indexOf(p);
+    const slot = new THREE.Vector3(s.x + (idx - (same.length - 1) / 2) * 0.55, tileTop(map, s), s.z + 1.95);
+    const gate = new THREE.Vector3(s.x, tileTop(map, s), s.z + 0.8);
+    const f = Math.max(0, Math.min(1, k / 0.75));
+    return gate.lerp(slot, f * f * (3 - 2 * f));
+  }
   if (s.type === 'town' || s.type === 'castle' || s.type === 'boss') {
     const k = same.indexOf(p);
     return new THREE.Vector3(s.x + (k - (same.length - 1) / 2) * 0.55, tileTop(map, s), s.z + (s.type === 'castle' ? 1.95 : 1.05));
@@ -91,7 +104,10 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
   const p = playerById(shown, id)!;
   const isCurrent = shown.players[shown.current]?.id === id;
   const inBattle = !!battleOf(shown, id);
-  const anim: FigureAnim = { kind: moving ? 'walk' : 'idle', t0: 0 };
+  const ceremony = useStore((s) => !!s.pres.ceremony);
+  const tag = useRef<HTMLDivElement>(null);
+  const t = useT();
+  const anim: FigureAnim = { kind: moving || ceremony ? 'walk' : 'idle', t0: 0 };
   useEffect(() => {
     anchors.set(id, () => ref.current.getWorldPosition(new THREE.Vector3()));
     return () => {
@@ -101,8 +117,13 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
   useFrame(({ clock }) => {
     const st = useStore.getState().shown;
     if (!st || !ref.current) return;
-    const pos = pawnWorldPos(st, map, id, performance.now());
-    ref.current.position.lerp(pos, moving ? 1 : 0.2);
+    const now = performance.now();
+    const pos = pawnWorldPos(st, map, id, now);
+    const cer = useStore.getState().pres.ceremony;
+    const k = cer ? (now - cer.start) / cer.each - cer.order.indexOf(id) : 1;
+    ref.current.visible = k >= 0 && !useStore.getState().pres.shot;
+    if (tag.current) tag.current.style.opacity = cer && k >= 0 && k < 1.15 ? '1' : '0';
+    ref.current.position.lerp(pos, moving || cer ? 1 : 0.2);
     const mv = useStore.getState().move;
     if (mv && mv.playerId === id) {
       const chain = [mv.from, ...mv.path];
@@ -130,12 +151,24 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
       </mesh>
       {inBattle && active && (
         <Html position={[0, 1.7, 0]} center distanceFactor={14} zIndexRange={[10, 0]}>
-          <div className="pawn-tag battle">⚔️</div>
+          <div className="pawn-tag battle"><Icon name="duel" size={18} /></div>
+        </Html>
+      )}
+      {ceremony && active && (
+        <Html position={[0, 1.9, 0]} center distanceFactor={12} zIndexRange={[10, 0]}>
+          <div ref={tag} className="ceremony-tag" style={{ ['--pc' as never]: p.color, opacity: 0 }}>
+            <b>
+              <Mark i={index} color={p.color} /> {p.name}
+            </b>
+            <span>
+              {className(p.classId)} · {p.control === 'ai' ? t('ceremony.cpu') : t('ceremony.player', { n: index + 1 })}
+            </span>
+          </div>
         </Html>
       )}
       {p.skipTurns > 0 && active && (
         <Html position={[0, 1.6, 0]} center distanceFactor={14} zIndexRange={[10, 0]}>
-          <div className="pawn-tag">💤 {p.skipTurns}</div>
+          <div className="pawn-tag"><Icon name="sleep" size={16} /> {p.skipTurns}</div>
         </Html>
       )}
     </group>
@@ -212,21 +245,64 @@ function DestMarker({ x, y, z, color, hovered, onOver, onOut, onClick }: { x: nu
   );
 }
 
+const curves = new Map<string, { pos: THREE.CatmullRomCurve3; look: THREE.CatmullRomCurve3; n: number }>();
+function curveFor(cut: 'intro' | 'short') {
+  let c = curves.get(cut);
+  if (!c) {
+    const data = cut === 'intro' ? INTRO : INTRO_SHORT;
+    const pts = [...data.shots.map((s) => s.pos), data.end.pos].map((p) => new THREE.Vector3(...p));
+    const looks = [...data.shots.map((s) => s.look), data.end.look].map((p) => new THREE.Vector3(...p));
+    c = { pos: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), look: new THREE.CatmullRomCurve3(looks, false, 'centripetal'), n: data.shots.length };
+    curves.set(cut, c);
+  }
+  return c;
+}
+
 function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.PerspectiveCamera; enabled: boolean }) {
   const controls = useRef<any>(null);
   const focus = useRef(new THREE.Vector3());
+  const cine = useRef({ key: -1, t0: 0, cut: 'intro' as 'intro' | 'short', look: new THREE.Vector3() });
+  const [cinematic, setCinematic] = useState(false);
   useFrame(() => {
     const st = useStore.getState();
     const shown = st.shown;
     if (!shown || !controls.current || !enabled) return;
+    const shot = st.pres.shot;
+    if (shot) {
+      if (!cinematic) setCinematic(true);
+      const c = curveFor(shot.cut);
+      const data = shot.cut === 'intro' ? INTRO : INTRO_SHORT;
+      const now = performance.now();
+      if (cine.current.key !== shot.key) {
+        cine.current.key = shot.key;
+        cine.current.t0 = now;
+        cine.current.cut = shot.cut;
+      }
+      const k = Math.min(1, ((now - cine.current.t0) * timeline.rate) / data.shots[shot.i].ms);
+      const e = shot.i === 0 ? k * (2 - k) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      const u = (shot.i + e) / c.n;
+      camera.position.copy(c.pos.getPoint(u));
+      cine.current.look.copy(c.look.getPoint(u));
+      camera.lookAt(cine.current.look);
+      controls.current.target.copy(cine.current.look);
+      return;
+    }
+    if (cinematic) {
+      const end = (cine.current.cut === 'intro' ? INTRO : INTRO_SHORT).end;
+      camera.position.set(...end.pos);
+      controls.current.target.set(...end.look);
+      setCinematic(false);
+    }
+    const cer = st.pres.ceremony;
     const cur = shown.players[shown.current];
-    const moveTarget = st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
+    const castle = Object.values(map.spaces).find((x) => x.type === 'castle');
+    const moveTarget = cer && castle ? new THREE.Vector3(castle.x, 0, castle.z + 1.2) : st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
     focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
     const t: THREE.Vector3 = controls.current.target;
-    const delta = focus.current.clone().sub(t).multiplyScalar(0.06);
-    t.add(delta);
-    camera.position.add(delta);
+    const delta3 = focus.current.clone().sub(t).multiplyScalar(0.06);
+    t.add(delta3);
+    camera.position.add(delta3);
     controls.current.update();
   });
-  return <OrbitControls ref={controls} camera={camera} enabled={enabled} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.45} maxPolarAngle={1.05} enableDamping />;
+  return <OrbitControls ref={controls} camera={camera} enabled={enabled && !cinematic} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.45} maxPolarAngle={1.05} enableDamping />;
 }

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoardMap, BoardSpace, Region } from '@rp/core';
 import { G, cactus, deadTree, flower, lava, pine, rock, roundTree, shroom, tuft, type Part } from '../fx/Arena';
+import { placeName, townName, useT } from '../i18n';
 import { groundRamp, useMeshOutlines } from '../render/materials';
 import { Water } from '../render/Sky';
 import type { Rig } from '../rig/build';
@@ -225,6 +226,7 @@ const DECO_SOLID = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap:
 const DECO_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) {
+  useT();
   const t = terrainFor(map);
   const ground = useMemo(() => terrainGeometry(t), [t]);
   const paths = useMemo(() => pathGeometry(t), [t]);
@@ -272,7 +274,7 @@ export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) 
           .filter((s) => s.name)
           .map((s) => (
             <Html key={`l${s.id}`} position={[s.x, t.height(s.x, s.z) + (s.type === 'castle' ? 3 : 2), s.z]} center distanceFactor={18} zIndexRange={[10, 0]}>
-              <div className="tile-label">{s.name}</div>
+              <div className="tile-label">{s.ref && s.type !== 'boss' ? townName(s.ref) : placeName(s.name!)}</div>
             </Html>
           ))}
     </group>

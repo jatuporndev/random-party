@@ -10,6 +10,9 @@ import '@fontsource/mitr/500.css';
 import '@fontsource/mitr/600.css';
 import '@fontsource/lilita-one/400.css';
 import './styles.css';
+import './ui/theme/tokens.css';
+import './ui/theme/frames.css';
+import './ui/theme/screens.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

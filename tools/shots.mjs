@@ -44,7 +44,7 @@ const has = async (sel) => (await page.locator(sel).count()) > 0;
 await page.goto(`${url}/?seed=${seed}`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem('rp.settings', JSON.stringify({ music: 0, sfx: 0, speed: 1 }));
+  localStorage.setItem('rp.settings', JSON.stringify({ music: 0, sfx: 0, speed: 1, lang: 'en' }));
 });
 await page.reload();
 await page.waitForTimeout(2500);
@@ -60,55 +60,100 @@ await page.getByText('Single Player vs AI').click();
 await page.waitForTimeout(1500);
 await shot('03-setup');
 await page.getByText('Start Adventure').click();
-await page.waitForTimeout(3000);
+await page.locator('.cinematic').waitFor();
+await page.waitForTimeout(2500);
+await shot('14-intro');
+await page.locator('.cinematic').waitFor({ state: 'detached', timeout: 60000 });
+await page.waitForTimeout(400);
+await shot('15-ceremony');
+await page.locator('.round-card').waitFor({ timeout: 30000 }).catch(() => undefined);
+await page.waitForTimeout(500);
+await shot('16-round1');
+await page.locator('.coach').waitFor({ timeout: 30000 }).catch(() => undefined);
+await page.waitForTimeout(400);
+await shot('17-coach');
+await page.locator('.coach .btn').click().catch(() => undefined);
+await page.waitForTimeout(800);
 await shot('04-board');
 
-for (let i = 0; i < 300 && taken.size < 12; i++) {
+const look = () =>
+  page.evaluate(() => {
+    const q = (sel) => !!document.querySelector(sel);
+    return {
+      coach: q('.coach'),
+      battle: q('.battle-overlay'),
+      reveal: q('.reveal'),
+      hit: q('.fx3d'),
+      result: q('.battle-result'),
+      card: q('.init-card'),
+      cmd: q('.cmd:not([disabled])'),
+      town: q('.town-head'),
+      dice: q('.dice-steps'),
+      dest: q('.btn.dest'),
+    };
+  });
+const act = (what) =>
+  page.evaluate((what) => {
+    const first = (sel) => document.querySelector(sel);
+    const byText = (labels) => [...document.querySelectorAll('button:not([disabled])')].find((b) => labels.some((l) => b.textContent.includes(l)));
+    const el =
+      what === 'coach' ? first('.coach .btn')
+      : what === 'card' ? first('.init-card')
+      : what === 'cmd' ? first('.cmd:not([disabled])')
+      : what === 'leave' ? byText(['Leave town'])
+      : what === 'roll' ? byText(['Roll Dice'])
+      : what === 'dest' ? first('.btn.dest.monster') ?? first('.btn.dest')
+      : byText(['End Turn', 'Leave them be', 'Forgive']);
+    el?.click();
+    return !!el;
+  }, what);
+
+for (let i = 0; i < 400 && taken.size < 17; i++) {
   await page.waitForTimeout(350);
-  if (await has('.battle-overlay')) {
-    if (await has('.reveal')) await shot('09-battle-reveal');
-    if (await has('.fx3d')) await shot('10-battle-hit');
-    if (await has('.battle-result')) await shot('11-battle-result');
-    const card = page.locator('.init-card').first();
-    if (await card.count()) {
+  const s = await look();
+  if (s.coach) {
+    await act('coach');
+    continue;
+  }
+  if (s.battle) {
+    if (s.reveal) await shot('09-battle-reveal');
+    if (s.hit) await shot('10-battle-hit');
+    if (s.result) await shot('11-battle-result');
+    if (s.card) {
       await shot('07-battle-cards');
-      await card.click();
-      continue;
-    }
-    const cmd = page.locator('.cmd:not([disabled])').first();
-    if (await cmd.count()) {
+      await act('card');
+    } else if (s.cmd) {
       await shot('08-battle-commands');
-      await cmd.click();
+      await act('cmd');
     }
     continue;
   }
-  if (await has('.town')) {
+  if (s.town) {
     await shot('12-town');
-    await page.getByText('Leave town').click({ timeout: 3000 }).catch(() => undefined);
+    await page.keyboard.press('i');
+    await page.waitForTimeout(1200);
+    await shot('13-status');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    await act('leave');
     continue;
   }
-  if (await has('.dice-steps')) await shot('05-dice');
-  if (await page.getByText('Roll Dice').count()) {
-    await page.keyboard.press('Space');
-    continue;
-  }
-  const dest = page.locator('.btn.dest');
-  if (await dest.count()) {
+  if (s.dice) await shot('05-dice');
+  if (await act('roll')) continue;
+  if (s.dest) {
     await shot('06-move');
-    const monster = page.locator('.btn.dest.monster');
-    await ((await monster.count()) ? monster.first() : dest.first()).click();
+    await act('dest');
     continue;
   }
-  for (const label of ['End Turn', 'Leave them be', 'Forgive']) {
-    const b = page.getByText(label);
-    if (await b.count()) {
-      await b.first().click();
-      break;
-    }
-  }
+  await act('other');
 }
 
 const canvases = await page.evaluate(() => document.querySelectorAll('canvas').length);
+await page.goto(`${url}/?seed=7&scene=results`);
+await page.waitForTimeout(8000);
+await shot('18-ending');
+const endCanvases = await page.evaluate(() => document.querySelectorAll('canvas').length);
+console.log(`results canvases: ${endCanvases}`);
 console.log(`shots: ${taken.size}, canvases on board: ${canvases}, console errors: ${errors.length}`);
 for (const e of errors.slice(0, 10)) console.log('  error:', e);
 await browser.close();

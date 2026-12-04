@@ -3,6 +3,8 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { BoardScene } from '../scene/Board';
+import { MenuScene } from '../scene/MenuScene';
+import { PodiumScene } from '../ending/Podium';
 import { useStore } from '../store';
 import { BattleScene, useShownBattle } from '../ui/Battle';
 import { Effects } from './Effects';
@@ -49,6 +51,19 @@ function AutoQuality() {
   return <PerformanceMonitor key={tier} ms={300} iterations={10} threshold={0.9} flipflops={3} bounds={() => [50, Infinity]} onDecline={() => set({ qualityCap: lowerTier(tier) })} />;
 }
 
+export function MenuBackdrop() {
+  const screen = useStore((s) => s.screen);
+  const q = useQuality();
+  if (screen !== 'menu' && screen !== 'setup') return null;
+  return (
+    <div className="gl-backdrop">
+      <Canvas shadows="soft" dpr={[1, Math.min(q.dpr[1], 1.5)]} gl={{ antialias: true, powerPreference: 'high-performance' }}>
+        <MenuScene />
+      </Canvas>
+    </div>
+  );
+}
+
 export function GlStage() {
   const screen = useStore((s) => s.screen);
   const q = useQuality();
@@ -60,11 +75,12 @@ export function GlStage() {
       <Canvas shadows="soft" dpr={q.dpr} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} style={{ pointerEvents: game ? 'auto' : 'none' }}>
         <AutoQuality />
         <MeshOutlineContext.Provider value={q.outline === 'mesh'}>
+          {screen === 'results' && <PodiumScene />}
           {game && <BoardScene active={!inBattle} />}
           {inBattle && battle && <BattleScene battle={battle} />}
         </MeshOutlineContext.Provider>
-        <MainPass composer={game && q.post} />
-        {game && <Effects key={inBattle ? 'battle' : 'board'} fade={inBattle ? [12, 30] : [30, 60]} />}
+        <MainPass composer={(game || screen === 'results') && q.post} />
+        {(game || screen === 'results') && <Effects key={inBattle ? 'battle' : screen} fade={inBattle ? [12, 30] : [30, 60]} />}
         <MeshOutlineContext.Provider value>
           <View.Port />
         </MeshOutlineContext.Provider>
@@ -96,5 +112,18 @@ export function PreviewView({ className, children, light = [2, 6, 4] }: { classN
       <StageLights position={light} half={4} />
       {children}
     </View>
+  );
+}
+
+export function MiniStage({ className, children, camera, target = [0, 0.55, 0] }: { className: string; children: ReactNode; camera: [number, number, number]; target?: [number, number, number] }) {
+  return (
+    <div className={className}>
+      <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }}>
+        <PreviewCamera position={camera} fov={30} target={target} />
+        <StageLights position={[2, 4, 3]} half={4} />
+        <ShadowCatcher />
+        {children}
+      </Canvas>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MONSTERS, type BattleState, type ExchangeResult } from '@rp/core';
 import { sfx } from '../audio';
+import { logLine, statusName, t } from '../i18n';
 import { timeline } from '../present/timeline';
 import { IMPACT_AT } from '../rig/types';
 import { ELEMENT_COLOR, camFx, fxBus, type Element } from './bus';
@@ -84,7 +85,7 @@ export function choreograph(r: ExchangeResult, battle: BattleState, slots: Recor
     if (r.heal) sfx.heal();
     if (r.gaveUp) {
       fxBus.emit({ kind: 'burst', at: def.center(), color: '#ffffff', color2: '#dfe7ff', count: 30, size: 0.6 });
-      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: 'GIVE UP', tone: 'info' });
+      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: t('fx.giveUp'), tone: 'info' });
       return;
     }
     if (r.damageToAttacker) {
@@ -93,7 +94,7 @@ export function choreograph(r: ExchangeResult, battle: BattleState, slots: Recor
       fxBus.emit({ kind: 'ring', at: q, color: '#ffe066', size: 1.1 });
       fxBus.emit({ kind: 'spark', at: q, color: '#ffe066', color2: '#ff7a1a', count: 34, size: 1.2 });
       fxBus.emit({ kind: 'slash', at: def.center().lerp(q, 0.7), color: '#ffffff', size: 0.9, dir: -dir * 0.8 });
-      fxBus.emit({ kind: 'number', at: atk.top(), color: '#fff', text: `COUNTER! -${r.damageToAttacker}`, tone: 'big' });
+      fxBus.emit({ kind: 'number', at: atk.top(), color: '#fff', text: `${t('fx.counter')} -${r.damageToAttacker}`, tone: 'big' });
       timeline.slow(260, 0.35);
       shake(0.75);
       return;
@@ -121,9 +122,9 @@ export function choreograph(r: ExchangeResult, battle: BattleState, slots: Recor
       shake(big ? 0.7 : 0.4);
     } else if (!r.hit) {
       fxBus.emit({ kind: 'dust', at: def.feet(), color: '#e8dcc4', color2: '#ffffff', count: 14 });
-      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: 'MISS', tone: 'miss' });
+      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: t('fx.miss'), tone: 'miss' });
     } else if (r.defense === 'defend' || r.defense === 'magicDefend') {
-      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: 'BLOCKED', tone: 'info' });
+      fxBus.emit({ kind: 'number', at: def.top(), color: '#fff', text: t('fx.blocked'), tone: 'info' });
     }
     if (r.heal) {
       fxBus.emit({ kind: 'rise', at: atk.feet(), color: '#7cff9a', color2: '#ffffff', size: 0.45, dur: 1 });
@@ -132,11 +133,11 @@ export function choreograph(r: ExchangeResult, battle: BattleState, slots: Recor
     if (r.goldStolen) fxBus.emit({ kind: 'burst', at: def.center(), color: '#ffd23f', color2: '#fff2a8', count: 26, size: 0.7 });
     if (r.statusApplied) {
       const s = slots[r.statusApplied.target];
-      at(250, alive, () => fxBus.emit({ kind: 'notes', at: s.top(), color: '#fff', text: r.statusApplied!.status.toUpperCase(), tone: 'info', dur: 1.3 }));
+      at(250, alive, () => fxBus.emit({ kind: 'notes', at: s.top(), color: '#fff', text: statusName(r.statusApplied!.status), tone: 'info', dur: 1.3 }));
     }
     if (r.offense === 'skill' && !r.damageToDefender && !r.heal && !r.statusApplied) {
       fxBus.emit({ kind: 'rise', at: atk.feet(), color: c1, color2: c2, size: 0.5, dur: 0.9 });
-      fxBus.emit({ kind: 'number', at: atk.top(), color: '#fff', text: r.notes.at(-1) ?? 'SKILL', tone: 'info', dur: 1.6 });
+      fxBus.emit({ kind: 'number', at: atk.top(), color: '#fff', text: r.notes.length ? logLine(r.notes.at(-1)!) : t('fx.skill'), tone: 'info', dur: 1.6 });
     }
   });
 }

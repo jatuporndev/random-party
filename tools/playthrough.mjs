@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
 
-const rounds = process.argv[2] ?? '12';
+const rounds = process.argv[2] ?? '8';
 const url = process.env.SHOTS_URL ?? 'http://localhost:5180';
 const seed = process.env.SHOTS_SEED ?? '424242';
 
@@ -25,7 +25,7 @@ function findChromium() {
 }
 
 const browser = await chromium.launch({ executablePath: findChromium(), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -35,7 +35,8 @@ const t0 = Date.now();
 await page.goto(`${url}/?seed=${seed}`);
 await page.evaluate(() => {
   localStorage.clear();
-  localStorage.setItem('rp.settings', JSON.stringify({ music: 0, sfx: 0, speed: 2, quality: 'low', aiBattles: 'skip' }));
+  localStorage.setItem('rp.settings', JSON.stringify({ music: 0, sfx: 0, speed: 2, quality: 'low', aiBattles: 'skip', lang: 'en', tips: false }));
+  localStorage.setItem('rp.seenIntro', '1');
 });
 await page.reload();
 await page.waitForTimeout(2000);
@@ -48,44 +49,53 @@ await page.keyboard.down('f');
 let canvasMax = 0;
 let battles = 0;
 let done = false;
-for (let i = 0; i < 6000; i++) {
-  await page.waitForTimeout(150);
-  canvasMax = Math.max(canvasMax, await page.evaluate(() => document.querySelectorAll('canvas').length));
-  if (await has('.results, .results-screen')) {
+let last = '';
+let lastChange = Date.now();
+const deadline = Date.now() + Number(process.env.PLAY_MINUTES ?? 40) * 60000;
+while (Date.now() < deadline) {
+  await page.waitForTimeout(250);
+  const r = await page.evaluate(() => {
+    const q = (sel) => document.querySelector(sel);
+    const all = (sel) => [...document.querySelectorAll(sel)];
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const byText = (labels) => all('button:not([disabled])').find((b) => labels.some((l) => b.textContent.includes(l)));
+    const out = { canvases: all('canvas').length, top: q('.topbar')?.textContent?.slice(0, 30) ?? '', act: '' };
+    if (q('.results-screen')) return { ...out, act: 'done' };
+    const coach = q('.coach .btn');
+    if (coach) return coach.click(), { ...out, act: 'coach' };
+    if (q('.battle-overlay')) {
+      const card = q('.init-card');
+      if (card) return card.click(), { ...out, act: 'card' };
+      const cmds = all('.cmd:not([disabled])');
+      if (cmds.length) return pick(cmds).click(), { ...out, act: 'cmd' };
+      return { ...out, act: 'battle-wait' };
+    }
+    if (q('.town-head')) {
+      const leave = byText(['Leave town']);
+      if (leave) return leave.click(), { ...out, act: 'town' };
+    }
+    const roll = byText(['Roll Dice']);
+    if (roll) return roll.click(), { ...out, act: 'roll' };
+    const dest = all('.btn.dest');
+    if (dest.length) return pick(dest).click(), { ...out, act: 'move' };
+    const other = byText(['End Turn', 'Leave them be', 'Forgive', 'Take gold', 'OK', 'Continue']);
+    if (other) return other.click(), { ...out, act: 'other' };
+    return { ...out, act: 'wait' };
+  });
+  canvasMax = Math.max(canvasMax, r.canvases);
+  if (r.act === 'card') battles++;
+  if (r.act === 'done') {
     done = true;
     break;
   }
-  if (await has('.battle-overlay')) {
-    const card = page.locator('.init-card').first();
-    if (await card.count()) {
-      battles++;
-      await card.click().catch(() => undefined);
-      continue;
-    }
-    const cmds = page.locator('.cmd:not([disabled])');
-    const n = await cmds.count();
-    if (n) await cmds.nth(Math.floor(Math.random() * n)).click().catch(() => undefined);
-    continue;
-  }
-  if (await has('.town')) {
-    await page.getByText('Leave town').click({ timeout: 2000 }).catch(() => undefined);
-    continue;
-  }
-  if (await page.getByText('Roll Dice').count()) {
-    await page.getByText('Roll Dice').first().click().catch(() => undefined);
-    continue;
-  }
-  const dest = page.locator('.btn.dest');
-  if (await dest.count()) {
-    await dest.nth(Math.floor(Math.random() * (await dest.count()))).click().catch(() => undefined);
-    continue;
-  }
-  for (const label of ['End Turn', 'Leave them be', 'Forgive', 'Take gold', 'OK', 'Continue']) {
-    const b = page.getByText(label, { exact: false });
-    if (await b.count()) {
-      await b.first().click().catch(() => undefined);
-      break;
-    }
+  const sig = r.top + r.act;
+  if (sig !== last) {
+    last = sig;
+    lastChange = Date.now();
+    if (process.env.PLAY_DEBUG) console.log(Math.round((Date.now() - t0) / 1000) + 's', r.top, r.act);
+  } else if (Date.now() - lastChange > 120000) {
+    console.log('stuck at', r.top, r.act);
+    break;
   }
 }
 const real = errors.filter((e) => !e.includes('404'));

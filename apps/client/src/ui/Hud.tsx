@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  CLASSES,
   ITEMS,
   MAPS,
   SHOP_STOCK,
-  STATUS_LABEL,
   TOWNS,
   awaiting,
   battleOf,
@@ -19,13 +17,19 @@ import {
 } from '@rp/core';
 import { sfx } from '../audio';
 import { humanAwaiting, quitLocalGame } from '../host/localHost';
+import { className, itemDesc, itemName, logLine, placeName, regionName, statusName, townName, useT } from '../i18n';
+import { MiniStage } from '../render/Stage';
+import { HeroFigure } from '../scene/Figures';
 import { useStore } from '../store';
+import { Icon, ItemIcon, Mark } from './Icon';
 import { HelpPanel, SettingsPanel, StatBars } from './Menus';
 
 export function Hud() {
   const shown = useStore((s) => s.shown)!;
   const modal = useStore((s) => s.modal);
+  const cinematic = useStore((s) => !!s.pres.shot);
   useHotkeys(shown);
+  if (cinematic) return null;
   return (
     <div className="hud">
       <TopBar shown={shown} />
@@ -60,6 +64,7 @@ function useHotkeys(shown: GameState) {
       if (cur.control !== 'human') return;
       if (e.key === 'i' || e.key === 'I') st.set({ modal: 'status', statusPlayer: cur.id });
       if (e.key === ' ' || e.key === 'Enter') {
+        if ((e.target as HTMLElement)?.tagName === 'BUTTON') return;
         e.preventDefault();
         if (s.phase === 'turnStart') st.dispatch(cur.id, { type: 'ROLL' });
         else if (s.phase === 'turnEnd') st.dispatch(cur.id, { type: 'END_TURN' });
@@ -72,25 +77,27 @@ function useHotkeys(shown: GameState) {
 
 function TopBar({ shown }: { shown: GameState }) {
   const set = useStore((s) => s.set);
+  const t = useT();
   const cur = shown.players[shown.current];
   return (
     <div className="topbar">
       <div className="round">
-        Round <b>{Math.min(shown.round, shown.settings.maxRounds)}</b>/{shown.settings.maxRounds}
+        {t('hud.round')} <b>{Math.min(shown.round, shown.settings.maxRounds)}</b>/{shown.settings.maxRounds}
       </div>
-      <div className="turn-chip" style={{ background: cur.color }}>
-        {cur.control === 'ai' ? '🤖 ' : ''}
-        {cur.name}'s turn
+      <div className="turn-chip" style={{ ['--pc' as never]: cur.color }}>
+        <Mark i={shown.current} color={cur.color} />
+        {cur.control === 'ai' && <Icon name="cpu" size={16} />}
+        {t('hud.turn', { name: cur.name })}
       </div>
       <div className="top-buttons">
-        <button className="btn sm" onClick={() => set({ modal: 'status', statusPlayer: cur.id })} title="Status (I)">
-          🎒 Status
+        <button className="btn sm" onClick={() => set({ modal: 'status', statusPlayer: cur.id })} title={`${t('hud.status')} (I)`} aria-label={t('hud.status')}>
+          <Icon name="bag" size={18} />
         </button>
-        <button className="btn sm" onClick={() => set({ modal: 'help' })}>
-          ❔
+        <button className="btn sm" onClick={() => set({ modal: 'help' })} aria-label={t('menu.help')}>
+          <Icon name="help" size={18} />
         </button>
-        <button className="btn sm" onClick={() => set({ modal: 'pause' })} title="Pause (Esc)">
-          ⏸
+        <button className="btn sm" onClick={() => set({ modal: 'pause' })} title="Esc" aria-label={t('pause.title')}>
+          <Icon name="pause" size={18} />
         </button>
       </div>
     </div>
@@ -99,23 +106,39 @@ function TopBar({ shown }: { shown: GameState }) {
 
 function PlayerCards({ shown }: { shown: GameState }) {
   const set = useStore((s) => s.set);
+  const t = useT();
   return (
     <div className="player-cards">
       {shown.players.map((p, i) => {
         const max = equippedStats(p).hp;
-        const pct = (p.hp / max) * 100;
+        const pct = Math.max(0, (p.hp / max) * 100);
         const isCur = i === shown.current;
+        const open = () => set({ modal: 'status', statusPlayer: p.id });
+        if (!isCur)
+          return (
+            <button key={p.id} className="coin" style={{ ['--pc' as never]: p.color, ['--hpp' as never]: `${pct}%` }} onClick={open} title={`${p.name} · ${className(p.classId)}`}>
+              <span className={`coin-ring ${pct < 30 ? 'low' : ''}`}>
+                <span className="coin-face"><Mark i={i} color={p.color} size={22} /></span>
+              </span>
+              <span className="coin-info">
+                <b>{p.name}</b>
+                <span>
+                  {p.hp}/{max} · {p.gold}G
+                </span>
+              </span>
+              {battleOf(shown, p.id) && <Icon name="duel" size={16} className="coin-flag" />}
+            </button>
+          );
         return (
-          <div key={p.id} className={`pcard ${isCur ? 'cur' : ''}`} style={{ ['--pc' as never]: p.color }} onClick={() => set({ modal: 'status', statusPlayer: p.id })}>
+          <div key={p.id} className="pcard cur" style={{ ['--pc' as never]: p.color }} onClick={open}>
             <div className="pcard-top">
               <span className="pname">
-                {p.control === 'ai' && '🤖 '}
-                {p.name}
+                <Mark i={i} color={p.color} /> {p.name}
               </span>
-              <span className="plv">Lv {p.level}</span>
+              <span className="plv">{t('common.lv', { n: p.level })}</span>
             </div>
             <div className="pclass">
-              {CLASSES[p.classId].name} · 💰 {p.gold}G
+              {className(p.classId)} · <Icon name="gold" size={14} /> {p.gold}G
             </div>
             <div className="hp-bar">
               <div className={pct < 30 ? 'low' : ''} style={{ width: `${pct}%` }} />
@@ -127,11 +150,19 @@ function PlayerCards({ shown }: { shown: GameState }) {
               <div style={{ width: `${(p.exp / expToNext(p.level)) * 100}%` }} />
             </div>
             <div className="ptags">
-              {battleOf(shown, p.id) && <span className="tag battle">⚔️ in battle</span>}
-              {p.skipTurns > 0 && <span className="tag">💤 skip {p.skipTurns}</span>}
+              {battleOf(shown, p.id) && (
+                <span className="tag battle">
+                  <Icon name="duel" size={14} /> {t('hud.inBattle')}
+                </span>
+              )}
+              {p.skipTurns > 0 && (
+                <span className="tag">
+                  <Icon name="sleep" size={14} /> {t('hud.skip', { n: p.skipTurns })}
+                </span>
+              )}
               {p.statuses.map((s) => (
                 <span key={s.id} className={`tag ${s.id}`}>
-                  {STATUS_LABEL[s.id]}
+                  <Icon name={s.id} size={14} /> {statusName(s.id)}
                 </span>
               ))}
             </div>
@@ -142,14 +173,19 @@ function PlayerCards({ shown }: { shown: GameState }) {
   );
 }
 
+const BANNER_ICON: Record<string, string> = { good: 'sparkle', bad: 'hp', battle: 'duel', info: 'scroll' };
+
 function Banners() {
   const banners = useStore((s) => s.banners);
   return (
-    <div className="banners">
+    <div className="banners" aria-live="polite">
       {banners.map((b) => (
         <div key={b.id} className={`banner ${b.tone}`}>
-          <b>{b.title}</b>
-          {b.text && <span>{b.text}</span>}
+          <Icon name={BANNER_ICON[b.tone] ?? 'scroll'} size={26} />
+          <span className="banner-text">
+            <b>{b.title}</b>
+            {b.text && <span>{b.text}</span>}
+          </span>
         </div>
       ))}
     </div>
@@ -159,6 +195,7 @@ function Banners() {
 function ActionPanel({ shown }: { shown: GameState }) {
   const busy = useStore((s) => s.busy);
   const dispatch = useStore((s) => s.dispatch);
+  const t = useT();
   if (busy || shown.phase === 'battle' || shown.phase === 'gameOver') return null;
   const needs = humanAwaiting(shown);
   const all = awaiting(shown);
@@ -166,22 +203,20 @@ function ActionPanel({ shown }: { shown: GameState }) {
     const need = needs.find((n) => n.kind === 'loot');
     const w = playerById(shown, shown.pending.winnerId)!;
     const l = playerById(shown, shown.pending.loserId)!;
-    if (!need) return <div className="action-panel waiting">{w.name} is deciding {l.name}'s fate…</div>;
+    if (!need) return <div className="action-panel waiting">{t('act.deciding', { w: w.name, l: l.name })}</div>;
     const ko = shown.pending.mode === 'ko';
     return (
-      <div className="action-panel">
-        <h3>
-          <span style={{ color: w.color }}>{w.name}</span> won! What do you take from {l.name}?
-        </h3>
+      <div className="action-panel wide">
+        <h3>{t('act.won', { w: w.name, l: l.name })}</h3>
         <div className="row">
           <button className="btn big primary" onClick={() => (sfx.coin(), dispatch(w.id, { type: 'LOOT', choice: 'gold' }))}>
-            💰 Rob {ko ? 'all' : 'half'} their gold ({ko ? l.gold : Math.floor(l.gold / 2)}G)
+            <Icon name="gold" /> {ko ? t('act.robAll', { n: l.gold }) : t('act.robHalf', { n: Math.floor(l.gold / 2) })}
           </button>
           <button className="btn big" onClick={() => (sfx.click(), dispatch(w.id, { type: 'LOOT', choice: 'item' }))}>
-            🎒 {ko ? 'Take a piece of gear' : 'Take up to 3 items'}
+            <Icon name="bag" /> {ko ? t('act.takeGear') : t('act.takeItems')}
           </button>
           <button className="btn big" onClick={() => (sfx.heal(), dispatch(w.id, { type: 'LOOT', choice: 'forgive' }))}>
-            🕊️ Forgive
+            <Icon name="heart" /> {t('act.forgive')}
           </button>
         </div>
       </div>
@@ -189,7 +224,12 @@ function ActionPanel({ shown }: { shown: GameState }) {
   }
   const cur = shown.players[shown.current];
   if (!all.length) return null;
-  if (cur.control === 'ai') return <div className="action-panel waiting">🤖 {cur.name} is thinking…</div>;
+  if (cur.control === 'ai')
+    return (
+      <div className="action-panel waiting">
+        <Icon name="cpu" /> {t('act.thinking', { name: cur.name })}
+      </div>
+    );
   const go = (a: Parameters<typeof dispatch>[1]) => () => {
     sfx.click();
     dispatch(cur.id, a);
@@ -199,16 +239,14 @@ function ActionPanel({ shown }: { shown: GameState }) {
       const usable = cur.inventory.filter((id) => ITEMS[id].kind === 'consumable');
       return (
         <div className="action-panel">
-          <h3>
-            <span style={{ color: cur.color }}>{cur.name}</span>, your move!
-          </h3>
+          <h3>{t('act.yourMove', { name: cur.name })}</h3>
           <div className="row">
             <button className="btn huge primary pulse" onClick={go({ type: 'ROLL' })}>
-              🎲 Roll Dice <kbd>Space</kbd>
+              <Icon name="dice" size={26} /> {t('act.roll')} <kbd>Space</kbd>
             </button>
             {usable.length > 0 && (
               <button className="btn" onClick={() => useStore.getState().set({ modal: 'status', statusPlayer: cur.id })}>
-                🧪 Use item
+                <Icon name="potion" /> {t('act.useItem')}
               </button>
             )}
           </div>
@@ -222,18 +260,18 @@ function ActionPanel({ shown }: { shown: GameState }) {
       if (p?.type === 'challenge') {
         return (
           <div className="action-panel">
-            <h3>A rival is standing here!</h3>
+            <h3>{t('act.rival')}</h3>
             <div className="row">
-              {p.targets.map((t) => {
-                const o = playerById(shown, t)!;
+              {p.targets.map((tg) => {
+                const o = playerById(shown, tg)!;
                 return (
-                  <button key={t} className="btn big danger" onClick={go({ type: 'CHALLENGE', target: t })}>
-                    ⚔️ Challenge {o.name} (Lv {o.level}, {o.gold}G)
+                  <button key={tg} className="btn big danger" onClick={go({ type: 'CHALLENGE', target: tg })}>
+                    <Icon name="duel" /> {t('act.challenge', { name: o.name, lv: o.level, gold: o.gold })}
                   </button>
                 );
               })}
               <button className="btn big" onClick={go({ type: 'CHALLENGE', target: null })}>
-                Leave them be
+                {t('act.leave')}
               </button>
             </div>
           </div>
@@ -246,7 +284,7 @@ function ActionPanel({ shown }: { shown: GameState }) {
       return (
         <div className="action-panel">
           <button className="btn huge primary" onClick={go({ type: 'END_TURN' })}>
-            End Turn ▶ <kbd>Space</kbd>
+            {t('act.endTurn')} <Icon name="next" /> <kbd>Space</kbd>
           </button>
         </div>
       );
@@ -255,30 +293,40 @@ function ActionPanel({ shown }: { shown: GameState }) {
   }
 }
 
+const SPACE_ICON: Record<string, string> = { empty: 'path', monster: 'monster', treasure: 'treasure', town: 'town', castle: 'castle', event: 'event', trap: 'trap', boss: 'boss', shop: 'town' };
+
 function MovePanel({ shown }: { shown: GameState }) {
   const set = useStore((s) => s.set);
   const dispatch = useStore((s) => s.dispatch);
+  const hover = useStore((s) => s.hoverDest);
+  const t = useT();
   const map = MAPS[shown.settings.mapId];
   const cur = shown.players[shown.current];
   const dests = Object.keys(shown.destinations ?? {});
   const label = (id: string) => {
     const s = map.spaces[id];
-    const names: Record<string, string> = { empty: 'Path', monster: 'Monster', treasure: 'Treasure', town: 'Town', castle: 'Castle', event: 'Event', trap: 'Trap', boss: 'BOSS', shop: 'Shop' };
-    return s.name ?? `${names[s.type]} · ${s.region}`;
+    if (s.ref && TOWNS[s.ref]) return townName(s.ref);
+    if (s.name) return placeName(s.name);
+    return `${t(`space.${s.type}` as 'space.empty')} · ${regionName(s.region)}`;
   };
   return (
-    <div className="action-panel">
-      <h3>Rolled {shown.roll}! Click a glowing space to move.</h3>
+    <div className="action-panel thin">
+      <h3>{t('act.rolled', { n: shown.roll ?? 0 })}</h3>
       <div className="row wrap">
         {dests.map((id) => (
           <button
             key={id}
-            className={`btn sm dest ${map.spaces[id].type}`}
+            className={`btn sm dest ${map.spaces[id].type} ${hover === id ? 'hovered' : ''}`}
             onMouseEnter={() => set({ hoverDest: id })}
             onMouseLeave={() => set({ hoverDest: null })}
-            onClick={() => (sfx.click(), set({ hoverDest: null }), dispatch(cur.id, { type: 'MOVE', to: id }))}
+            onFocus={() => set({ hoverDest: id })}
+            onClick={() => {
+              sfx.click();
+              set({ hoverDest: null });
+              dispatch(cur.id, { type: 'MOVE', to: id });
+            }}
           >
-            {label(id)}
+            <Icon name={SPACE_ICON[map.spaces[id].type] ?? 'path'} size={18} /> {label(id)}
           </button>
         ))}
       </div>
@@ -286,38 +334,52 @@ function MovePanel({ shown }: { shown: GameState }) {
   );
 }
 
+const STAT_KEYS = ['hp', 'at', 'df', 'mg', 'sp'] as const;
+
+function statDiff(player: PlayerState, it: ItemDef) {
+  if (!it.mods || !['weapon', 'shield', 'armor', 'accessory'].includes(it.kind)) return [];
+  const cur = player.equipment[it.kind as 'weapon'];
+  const old = cur ? ITEMS[cur].mods ?? {} : {};
+  return STAT_KEYS.map((k) => [k, (it.mods![k] ?? 0) - (old[k] ?? 0)] as const).filter(([, d]) => d !== 0);
+}
+
 function TownPanel({ shown, player, spaceId }: { shown: GameState; player: PlayerState; spaceId: string }) {
   const dispatch = useStore((s) => s.dispatch);
+  const t = useT();
   const [tab, setTab] = useState<'buy' | 'sell'>('buy');
   const map = MAPS[shown.settings.mapId];
-  const town = TOWNS[map.spaces[spaceId].ref ?? ''];
+  const ref = map.spaces[spaceId].ref ?? '';
+  const town = TOWNS[ref];
   const stock = SHOP_STOCK[town?.shop ?? 'starter'];
   const max = equippedStats(player).hp;
   const go = (a: Parameters<typeof dispatch>[1]) => () => {
     sfx.click();
     dispatch(player.id, a);
   };
-  const sellable = player.inventory;
   return (
     <div className="action-panel town">
       <div className="town-head">
-        <h3>🏘️ {town?.name ?? 'Town'}</h3>
-        <span className="gold">💰 {player.gold}G</span>
+        <h3>
+          <Icon name={ref === 'castle' ? 'castle' : 'town'} size={24} /> {town ? townName(ref) : t('space.town')}
+        </h3>
+        <span className="gold">
+          <Icon name="gold" size={18} /> {player.gold}G
+        </span>
       </div>
       <div className="row">
         <button className="btn primary" disabled={player.hp >= max || player.gold < (town?.innPrice ?? 0)} onClick={go({ type: 'TOWN_REST' })}>
-          🛏️ Rest at inn {town?.innPrice ? `(${town.innPrice}G)` : '(free)'} — HP {player.hp}/{max}
+          <Icon name="inn" /> {t('town.rest')} ({town?.innPrice ? `${town.innPrice}G` : t('town.free')}) · {player.hp}/{max}
         </button>
         <div className="seg">
           <button className={tab === 'buy' ? 'on' : ''} onClick={() => setTab('buy')}>
-            Buy
+            {t('town.buy')}
           </button>
           <button className={tab === 'sell' ? 'on' : ''} onClick={() => setTab('sell')}>
-            Sell
+            {t('town.sell')}
           </button>
         </div>
         <button className="btn" onClick={go({ type: 'LEAVE' })}>
-          Leave town ▶
+          {t('town.leave')} <Icon name="next" size={18} />
         </button>
       </div>
       <div className="shop-grid">
@@ -325,148 +387,176 @@ function TownPanel({ shown, player, spaceId }: { shown: GameState; player: Playe
           stock.map((id) => {
             const it = ITEMS[id];
             const restricted = ['weapon', 'shield', 'armor', 'accessory'].includes(it.kind) && !canEquip(player, id);
+            const diff = restricted ? [] : statDiff(player, it);
             return (
-              <button key={id} className={`shop-item ${it.rarity}`} disabled={player.gold < it.price} onClick={go({ type: 'BUY', item: id })} title={it.description}>
-                <span className="icon">{it.icon}</span>
-                <span className="iname">{it.name}</span>
-                <span className="imods">{modsText(it)}</span>
-                {restricted && <span className="warn">can't equip</span>}
-                <span className="price">{it.price}G</span>
+              <button key={id} className={`shop-item ${it.rarity}`} disabled={player.gold < it.price} onClick={go({ type: 'BUY', item: id })} title={itemDesc(id)}>
+                <ItemIcon id={id} size={34} />
+                <span className="iname">{itemName(id)}</span>
+                <span className="imods">
+                  {diff.length
+                    ? diff.map(([k, d]) => (
+                        <span key={k} className={d > 0 ? 'up' : 'down'}>
+                          {t(`stat.${k}` as 'stat.hp')} {d > 0 ? '+' : ''}
+                          {d}
+                        </span>
+                      ))
+                    : modsText(it, t)}
+                </span>
+                {restricted && <span className="warn">{t('town.cantEquip')}</span>}
+                <span className="price">
+                  <Icon name="gold" size={14} /> {it.price}
+                </span>
               </button>
             );
           })}
         {tab === 'sell' &&
-          (sellable.length ? (
-            sellable.map((id, i) => {
+          (player.inventory.length ? (
+            player.inventory.map((id, i) => {
               const it = ITEMS[id];
               return (
                 <button key={`${id}${i}`} className={`shop-item ${it.rarity}`} onClick={go({ type: 'SELL', item: id })}>
-                  <span className="icon">{it.icon}</span>
-                  <span className="iname">{it.name}</span>
-                  <span className="price">+{Math.floor(it.price / 2)}G</span>
+                  <ItemIcon id={id} size={34} />
+                  <span className="iname">{itemName(id)}</span>
+                  <span className="price">
+                    +<Icon name="gold" size={14} /> {Math.floor(it.price / 2)}
+                  </span>
                 </button>
               );
             })
           ) : (
-            <p className="muted">Your bag is empty. Equipped gear can't be sold.</p>
+            <p className="muted">{t('town.empty')}</p>
           ))}
       </div>
     </div>
   );
 }
 
-export function modsText(it: ItemDef) {
-  if (it.mods) return Object.entries(it.mods).map(([k, v]) => `${k.toUpperCase()}${v! > 0 ? '+' : ''}${v}`).join(' ');
-  if (it.kind === 'offenseMagic') return `Spell ×${it.power}`;
-  if (it.kind === 'defenseMagic') return `Ward −${Math.round((it.power ?? 0) * 100)}%`;
+export function modsText(it: ItemDef, t: ReturnType<typeof useT>) {
+  if (it.mods) return Object.entries(it.mods).map(([k, v]) => `${t(`stat.${k}` as 'stat.hp')}${v! > 0 ? '+' : ''}${v}`).join(' ');
+  if (it.kind === 'offenseMagic') return `×${it.power}`;
+  if (it.kind === 'defenseMagic') return `−${Math.round((it.power ?? 0) * 100)}%`;
   if (it.effect?.type === 'heal') return `+${it.effect.amount} HP`;
-  if (it.effect?.type === 'healFull') return 'Full HP';
-  if (it.effect?.type === 'cureStatus') return 'Cure';
+  if (it.effect?.type === 'healFull') return 'HP MAX';
+  if (it.effect?.type === 'cureStatus') return 'HP+';
   return '';
 }
 
 function LogPanel({ shown }: { shown: GameState }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const busy = useStore((s) => s.busy);
+  const t = useT();
   useEffect(() => {
     if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [shown.log.length, busy]);
+  }, [shown.log.length, busy, open]);
+  const last = shown.log.at(-1);
   return (
     <div className={`log-panel ${open ? '' : 'closed'}`}>
-      <button className="log-toggle" onClick={() => setOpen(!open)}>
-        📜 Log {open ? '▾' : '▸'}
+      <button className="log-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Icon name="scroll" size={16} /> {t('hud.log')}
       </button>
-      {open && (
+      {open ? (
         <div className="log" ref={ref}>
           {shown.log.slice(-40).map((l, i) => (
             <div key={i} className={`log-line ${l.kind ?? ''}`}>
-              {l.text}
+              {logLine(l.text)}
             </div>
           ))}
         </div>
+      ) : (
+        last && <div className={`log-line last ${last.kind ?? ''}`}>{logLine(last.text)}</div>
       )}
     </div>
   );
 }
+
 
 function StatusPanel({ shown }: { shown: GameState }) {
   const id = useStore((s) => s.statusPlayer) ?? shown.players[shown.current].id;
   const set = useStore((s) => s.set);
   const dispatch = useStore((s) => s.dispatch);
   const busy = useStore((s) => s.busy);
+  const t = useT();
   const p = playerById(shown, id)!;
+  const idx = shown.players.indexOf(p);
   const st = equippedStats(p);
-  const cls = CLASSES[p.classId];
   const mine = shown.players[shown.current].id === p.id && p.control === 'human' && !busy;
   const canManage = mine && shown.phase !== 'battle' && shown.phase !== 'move';
+  const cell = (label: string, itemId?: string | null) => (
+    <div className={`equip-cell ${itemId ? ITEMS[itemId]?.rarity ?? '' : 'empty'}`} title={itemId ? itemDesc(itemId) : undefined}>
+      <span className="slot-name">{label}</span>
+      {itemId && ITEMS[itemId] ? (
+        <>
+          <ItemIcon id={itemId} size={30} />
+          <span className="iname">{itemName(itemId)}</span>
+          <small>{modsText(ITEMS[itemId], t)}</small>
+        </>
+      ) : (
+        <span className="muted">—</span>
+      )}
+    </div>
+  );
   return (
-    <div className="panel status-panel" style={{ borderColor: p.color }}>
+    <div className="panel status-panel" style={{ ['--pc' as never]: p.color }}>
       <div className="tabs">
-        {shown.players.map((o) => (
-          <button key={o.id} className={o.id === p.id ? 'on' : ''} style={{ ['--pc' as never]: o.color }} onClick={() => set({ statusPlayer: o.id })}>
-            {o.name}
+        {shown.players.map((o, i) => (
+          <button key={o.id} className={`chip ${o.id === p.id ? 'on' : ''}`} onClick={() => set({ statusPlayer: o.id })}>
+            <Mark i={i} color={o.color} /> {o.name}
           </button>
         ))}
       </div>
       <div className="status-grid">
-        <div>
-          <h2 style={{ color: p.color }}>{p.name}</h2>
+        <div className="status-stage">
+          <div className="equip-col">
+            {cell(t('slot.weapon'), p.equipment.weapon)}
+            {cell(t('slot.shield'), p.equipment.shield)}
+            {cell(t('slot.magic'), p.offenseMagic)}
+          </div>
+          <MiniStage className="status-fig" camera={[0, 0.85, 3]}>
+            <HeroFigure classId={p.classId} color={p.color} variant={idx} equipment={p.equipment} anim={{ kind: 'idle', t0: 0 }} />
+          </MiniStage>
+          <div className="equip-col">
+            {cell(t('slot.armor'), p.equipment.armor)}
+            {cell(t('slot.accessory'), p.equipment.accessory)}
+            {cell(t('slot.ward'), p.defenseMagic)}
+          </div>
+        </div>
+        <div className="status-info">
+          <h2 style={{ color: p.color }}>
+            <Mark i={idx} color={p.color} size={22} /> {p.name}
+          </h2>
           <p className="muted">
-            Lv {p.level} {cls.name} · EXP {p.exp}/{expToNext(p.level)} · Net worth {scoreOf(shown, p)}G
+            {t('common.lv', { n: p.level })} {className(p.classId)} · {t('status.exp', { a: p.exp, b: expToNext(p.level) })}
+          </p>
+          <p>
+            <Icon name="trophy" size={16} /> {t('status.netWorth', { n: scoreOf(shown, p) })} · <Icon name="gold" size={16} /> {p.gold}G
           </p>
           <StatBars stats={{ ...st, hp: p.hp }} />
-          <p className="small muted">Max HP {st.hp} · Gold {p.gold}G · Wins {p.kills}</p>
-        </div>
-        <div>
-          <h3>Equipment</h3>
-          {(['weapon', 'shield', 'armor', 'accessory'] as const).map((slot) => {
-            const it = p.equipment[slot] ? ITEMS[p.equipment[slot]!] : undefined;
-            return (
-              <div key={slot} className="equip-row">
-                <span className="slot-name">{slot}</span>
-                {it ? (
-                  <span className={it.rarity}>
-                    {it.icon} {it.name} <small className="muted">{modsText(it)}</small>
-                  </span>
-                ) : (
-                  <span className="muted">—</span>
-                )}
-              </div>
-            );
-          })}
-          <div className="equip-row">
-            <span className="slot-name">magic</span>
-            <span>{p.offenseMagic ? `${ITEMS[p.offenseMagic].icon} ${ITEMS[p.offenseMagic].name}` : '—'}</span>
-          </div>
-          <div className="equip-row">
-            <span className="slot-name">ward</span>
-            <span>{p.defenseMagic ? `${ITEMS[p.defenseMagic].icon} ${ITEMS[p.defenseMagic].name}` : '—'}</span>
-          </div>
+          <p className="small muted">{t('status.maxHp', { n: st.hp })}</p>
         </div>
       </div>
-      <h3>Bag</h3>
+      <h3>
+        <Icon name="bag" /> {t('status.bag')}
+      </h3>
       <div className="bag">
-        {p.inventory.length === 0 && <p className="muted">Empty.</p>}
+        {p.inventory.length === 0 && <p className="muted">{t('status.emptyBag')}</p>}
         {p.inventory.map((itemId, i) => {
           const it = ITEMS[itemId];
           const equipable = canEquip(p, itemId);
           const usable = it.kind === 'consumable' || it.kind === 'offenseMagic' || it.kind === 'defenseMagic';
           return (
-            <div key={`${itemId}${i}`} className={`bag-item ${it.rarity}`} title={it.description}>
-              <span className="icon">{it.icon}</span>
-              <span className="iname">
-                {it.name}
-                <small className="muted"> {modsText(it)}</small>
-              </span>
+            <div key={`${itemId}${i}`} className={`bag-item ${it.rarity}`} title={itemDesc(itemId)}>
+              <ItemIcon id={itemId} size={30} />
+              <span className="iname">{itemName(itemId)}</span>
+              <small className="muted">{modsText(it, t)}</small>
               {canManage && equipable && (
                 <button className="btn sm" onClick={() => (sfx.click(), dispatch(p.id, { type: 'EQUIP', item: itemId }))}>
-                  Equip
+                  {t('status.equip')}
                 </button>
               )}
               {canManage && usable && (
                 <button className="btn sm" onClick={() => (sfx.click(), dispatch(p.id, { type: 'USE_ITEM', item: itemId }))}>
-                  {it.kind === 'consumable' ? 'Use' : 'Prepare'}
+                  {it.kind === 'consumable' ? t('status.use') : t('status.prepare')}
                 </button>
               )}
             </div>
@@ -474,7 +564,7 @@ function StatusPanel({ shown }: { shown: GameState }) {
         })}
       </div>
       <button className="btn primary" onClick={() => set({ modal: null })}>
-        Close
+        {t('common.close')}
       </button>
     </div>
   );
@@ -482,17 +572,18 @@ function StatusPanel({ shown }: { shown: GameState }) {
 
 function PausePanel() {
   const set = useStore((s) => s.set);
+  const t = useT();
   return (
     <div className="panel pause">
-      <h2>Paused</h2>
+      <h2>{t('pause.title')}</h2>
       <button className="btn big primary" onClick={() => set({ modal: null })}>
-        Resume
+        <Icon name="play" /> {t('pause.resume')}
       </button>
       <button className="btn big" onClick={() => set({ modal: 'settings' })}>
-        Settings
+        <Icon name="settings" /> {t('menu.settings')}
       </button>
       <button className="btn big" onClick={() => set({ modal: 'help' })}>
-        How to Play
+        <Icon name="help" /> {t('menu.help')}
       </button>
       <button
         className="btn big danger"
@@ -501,9 +592,9 @@ function PausePanel() {
           set({ screen: 'menu', modal: null });
         }}
       >
-        Save &amp; Quit to Menu
+        {t('pause.quit')}
       </button>
-      <p className="small muted">The game auto-saves after every action.</p>
+      <p className="small muted">{t('pause.autosave')}</p>
     </div>
   );
 }

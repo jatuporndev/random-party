@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import type { BattleState, GameAction, GameEvent, GameState } from '@rp/core';
+import type { BattleState, GameAction, GameEvent, GameState, NewGameOptions } from '@rp/core';
+import { emptyStats, type GameStats } from './ending/awards';
+
+export type NewGameSetup = Omit<NewGameOptions, 'seed'>;
 import type { QualityTier } from './render/quality';
 
 export type Screen = 'menu' | 'setup' | 'game' | 'results' | 'gallery';
@@ -11,6 +14,8 @@ export interface Settings {
   quality: QualityTier;
   reduceMotion?: boolean;
   aiBattles?: 'full' | 'short' | 'skip';
+  lang?: 'en' | 'th';
+  tips?: boolean;
 }
 
 export interface Banner {
@@ -43,6 +48,9 @@ export interface Presentation {
   fx: BattleFx[];
   reveal?: { offense: string; defense: string; attacker: 'a' | 'b' };
   flip?: { first: 'a' | 'b'; picked: number; name: string };
+  shot?: { i: number; cut: 'intro' | 'short'; key: number };
+  ceremony?: { start: number; each: number; order: string[] };
+  roundCard?: boolean;
 }
 
 interface Store {
@@ -53,6 +61,9 @@ interface Store {
   banners: Banner[];
   move: MoveAnim | null;
   pres: Presentation;
+  stats: GameStats;
+  ending: { start: number; skipped: boolean };
+  lastSetup: NewGameSetup | null;
   hoverDest: string | null;
   modal: null | 'status' | 'pause' | 'settings' | 'help';
   statusPlayer: string | null;
@@ -86,6 +97,9 @@ export const useStore = create<Store>((set, get) => ({
   banners: [],
   move: null,
   pres: { fx: [] },
+  stats: emptyStats(),
+  ending: { start: 0, skipped: false },
+  lastSetup: null,
   hoverDest: null,
   modal: null,
   statusPlayer: null,

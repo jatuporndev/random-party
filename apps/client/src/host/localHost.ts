@@ -1,5 +1,4 @@
 import {
-  ITEMS,
   applyAction,
   awaiting,
   createGame,
@@ -14,12 +13,17 @@ import {
 } from '@rp/core';
 import { playMusic, sfx } from '../audio';
 import { BOUNCES, DICE_MS } from '../board/dice';
+import { INTRO, INTRO_SHORT } from '../cutscenes/intro';
+import { emptyStats } from '../ending/awards';
+import { simulateGame } from './simulate';
 import { emitAt } from '../fx/bus';
+import { fighterName, itemName, logLine, t } from '../i18n';
 import { IMPACT_AT } from '../rig/types';
 import { startTimelineTicker, timeline } from '../present/timeline';
 import { useStore } from '../store';
 
 const SAVE_KEY = 'rp.save.v1';
+const STATS_KEY = 'rp.stats.v1';
 
 function devSeed(): number | null {
   if (!import.meta.env.DEV) return null;
@@ -54,13 +58,69 @@ export function hasSave(): boolean {
 
 export function startLocalGame(opts: Omit<NewGameOptions, 'seed'>) {
   const s = createGame({ ...opts, seed: seedOr(randomSeed) });
+  useStore.getState().set({ stats: emptyStats(), lastSetup: opts });
   load(s);
+  void opening(s);
+}
+
+async function opening(s: GameState) {
+  presenting = true;
+  const alive = timeline.token();
+  const st = useStore.getState();
+  st.set({ busy: true });
+  const seen = localStorage.getItem('rp.seenIntro') === '1';
+  const cut = seen ? INTRO_SHORT : INTRO;
+  for (let i = 0; i < cut.shots.length && alive(); i++) {
+    st.setPres({ shot: { i, cut: seen ? 'short' : 'intro', key: performance.now() } });
+    await wait(cut.shots[i].ms);
+  }
+  localStorage.setItem('rp.seenIntro', '1');
+  st.setPres({ shot: undefined });
+  timeline.endSkip();
+  if (alive()) {
+    const each = 1300;
+    st.setPres({ ceremony: { start: performance.now(), each, order: s.players.map((p) => p.id) } });
+    for (let i = 0; i < s.players.length && alive(); i++) {
+      sfx.turn();
+      await wait(each);
+    }
+    st.setPres({ ceremony: undefined });
+    if (alive()) {
+      sfx.levelUp();
+      st.setPres({ roundCard: true });
+      await wait(1500);
+    }
+  }
+  st.setPres({ ceremony: undefined, shot: undefined, roundCard: undefined });
+  useStore.getState().set({ busy: false });
+  presenting = false;
+  timeline.endSkip();
+  scheduleAi();
+}
+
+export function startDevScene() {
+  if (!import.meta.env.DEV) return;
+  const scene = new URLSearchParams(location.search).get('scene');
+  if (scene === 'results') load(simulateGame(devSeed() ?? 7, 4, 6).state);
+}
+
+export function playAgain() {
+  const setup = useStore.getState().lastSetup;
+  if (!setup) return false;
+  startLocalGame(setup);
+  return true;
+}
+
+function saveStats() {
+  localStorage.setItem(STATS_KEY, JSON.stringify(useStore.getState().stats));
 }
 
 export function continueLocalGame(): boolean {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return false;
+    const stats = localStorage.getItem(STATS_KEY);
+    useStore.getState().set({ stats: stats ? { ...emptyStats(), ...JSON.parse(stats) } : emptyStats() });
     load(JSON.parse(raw) as GameState);
     return true;
   } catch {
@@ -94,6 +154,7 @@ function load(s: GameState) {
     modal: null,
     handoff: null,
     screen: s.phase === 'gameOver' ? 'results' : 'game',
+    ending: { start: performance.now(), skipped: false },
     dispatch,
   });
   playMusic(s.phase === 'battle' ? 'battle' : 'board');
@@ -111,7 +172,7 @@ export function dispatch(playerId: string, action: GameAction) {
   if (!state) return;
   const r = applyAction(state, playerId, action);
   if (!r.ok) {
-    useStore.getState().pushBanner({ title: 'Not allowed', text: r.error, tone: 'bad' });
+    useStore.getState().pushBanner({ title: t('banner.notAllowed'), text: logLine(r.error ?? ''), tone: 'bad' });
     sfx.bad();
     return;
   }
@@ -140,7 +201,7 @@ async function pump() {
     useStore.getState().set({ shown: item.state });
     if (item.state.phase === 'gameOver') {
       await wait(1200);
-      useStore.getState().set({ screen: 'results' });
+      useStore.getState().set({ screen: 'results', ending: { start: performance.now(), skipped: false } });
       playMusic('menu');
     }
   }
@@ -195,7 +256,7 @@ async function present(e: GameEvent, final: GameState) {
       const p = playerById(final, e.playerId);
       if (!p) return;
       sfx.turn();
-      st.pushBanner({ title: `${p.name}'s turn`, text: `Round ${e.round}`, tone: 'info' });
+      st.pushBanner({ title: t('hud.turn', { name: p.name }), text: t('banner.round', { n: e.round }), tone: 'info' });
       await wait(500);
       return;
     }
@@ -253,6 +314,12 @@ async function present(e: GameEvent, final: GameState) {
       if (!b) return;
       const r = e.result;
       const atkSide = r.attacker;
+      const hitter = b[atkSide];
+      if (hitter.kind === 'player' && r.damageToDefender > 0) {
+        const stats = useStore.getState().stats;
+        stats.bestHit[hitter.id] = Math.max(stats.bestHit[hitter.id] ?? 0, r.damageToDefender);
+        saveStats();
+      }
       const defSide = atkSide === 'a' ? 'b' : 'a';
       st.setPres({ reveal: { offense: r.offense, defense: r.defense, attacker: atkSide } });
       sfx.card();
@@ -260,15 +327,15 @@ async function present(e: GameEvent, final: GameState) {
       const fx: import('../store').BattleFx[] = [];
       let id = Date.now();
       if (r.gaveUp) {
-        fx.push({ id: id++, kind: 'giveUp', side: defSide, text: 'GIVE UP' });
+        fx.push({ id: id++, kind: 'giveUp', side: defSide, text: t('fx.giveUp') });
       } else if (r.damageToAttacker) {
-        fx.push({ id: id++, kind: 'counter', side: atkSide, amount: r.damageToAttacker, text: 'COUNTER!' });
+        fx.push({ id: id++, kind: 'counter', side: atkSide, amount: r.damageToAttacker, text: t('fx.counter') });
       } else if (r.offense === 'magic' && r.damageToDefender) {
         fx.push({ id: id++, kind: 'magic', side: defSide, amount: r.damageToDefender || undefined });
       } else if (r.damageToDefender) {
         fx.push({ id: id++, kind: 'hit', side: defSide, amount: r.damageToDefender, text: r.offense === 'strike' ? 'STRIKE!' : undefined });
       } else if (r.offense !== 'skill') {
-        fx.push({ id: id++, kind: 'miss', side: defSide, text: 'MISS' });
+        fx.push({ id: id++, kind: 'miss', side: defSide, text: t('fx.miss') });
       }
       if (r.heal) {
         fx.push({ id: id++, kind: 'heal', side: atkSide, amount: r.heal });
@@ -285,7 +352,7 @@ async function present(e: GameEvent, final: GameState) {
       st.setPres({ fx: [] });
       const live = final.battles.find((x) => x.id === b.id);
       if (live && live.phase === 'paused') {
-        st.pushBanner({ title: 'To be continued…', text: `${b.a.name} vs ${b.b.name} resumes next turn`, tone: 'battle' });
+        st.pushBanner({ title: t('banner.continued'), text: t('banner.resumes', { a: fighterName(b.a), b: fighterName(b.b) }), tone: 'battle' });
         await wait(900);
         st.setPres({ battle: undefined, fx: [], reveal: undefined });
         playMusic('board');
@@ -295,8 +362,8 @@ async function present(e: GameEvent, final: GameState) {
     case 'battleEnd': {
       if (battleMode === 'skip') {
         battleMode = 'full';
-        const name = skipped ? skipped[e.winner].name : 'Winner';
-        st.pushBanner({ title: `${name} wins the battle`, tone: 'battle' });
+        const name = skipped ? fighterName(skipped[e.winner]) : '';
+        st.pushBanner({ title: t('banner.winsBattle', { name }), tone: 'battle' });
         await timeline.wait(1200);
         return;
       }
@@ -306,11 +373,11 @@ async function present(e: GameEvent, final: GameState) {
       const playerWon = W.kind === 'player';
       const rw = e.rewards;
       const text = e.reason === 'giveUp'
-        ? `${b[e.winner === 'a' ? 'b' : 'a'].name} gave up.`
+        ? t('battle.gaveUp', { name: fighterName(b[e.winner === 'a' ? 'b' : 'a']) })
         : rw && (rw.exp || rw.gold)
-          ? `+${rw.exp} EXP  +${rw.gold}G${rw.items.length ? `  ${rw.items.map((i) => ITEMS[i]?.icon + ' ' + ITEMS[i]?.name).join(', ')}` : ''}`
-          : `${b[e.winner === 'a' ? 'b' : 'a'].name} was defeated.`;
-      st.setPres({ battleResult: { winnerName: W.name, text, good: playerWon } });
+          ? `+${rw.exp} EXP  +${rw.gold}G${rw.items.length ? `  ${rw.items.map((i) => itemName(i)).join(', ')}` : ''}`
+          : t('battle.defeated', { name: fighterName(b[e.winner === 'a' ? 'b' : 'a']) });
+      st.setPres({ battleResult: { winnerName: fighterName(W), text, good: playerWon } });
       if (playerWon) sfx.victory();
       else sfx.defeat();
       await wait(2600);
@@ -325,9 +392,9 @@ async function present(e: GameEvent, final: GameState) {
         { kind: 'rise', at: p, color: '#ffe066', color2: '#ffffff', size: 0.6, dur: 1.4 },
         { kind: 'ring', at: p.clone().setY(p.y + 0.1), color: '#ffd23f', size: 1.6 },
         { kind: 'spark', at: p.clone().setY(p.y + 1), color: '#fff2a8', color2: '#ffd23f', count: 40, size: 1.2 },
-        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: `LV ${e.level}!`, tone: 'heal', dur: 1.6 },
+        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: t('fx.lv', { n: e.level }), tone: 'heal', dur: 1.6 },
       ]);
-      st.pushBanner({ title: `${name(final, e.playerId)} reached Lv ${e.level}!`, tone: 'good' });
+      st.pushBanner({ title: t('banner.levelUp', { name: name(final, e.playerId), n: e.level }), tone: 'good' });
       await wait(700);
       return;
     case 'gold':
@@ -345,9 +412,9 @@ async function present(e: GameEvent, final: GameState) {
       emitAt(e.playerId, (p) => [
         { kind: 'star', at: p.clone().setY(p.y + 1.3), color: '#fff2a8', size: 1.2 },
         { kind: 'spark', at: p.clone().setY(p.y + 1.3), color: '#ffffff', color2: '#8fd3ff', count: 24 },
-        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: `${ITEMS[e.item]?.icon ?? ''} ${ITEMS[e.item]?.name ?? ''}`, tone: 'info', dur: 1.6 },
+        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: itemName(e.item), tone: 'info', dur: 1.6 },
       ]);
-      st.pushBanner({ title: `${ITEMS[e.item]?.icon} ${ITEMS[e.item]?.name}`, text: `${name(final, e.playerId)} got an item!`, tone: 'good' });
+      st.pushBanner({ title: itemName(e.item), text: t('banner.gotItem', { name: name(final, e.playerId) }), tone: 'good' });
       await wait(600);
       return;
     case 'heal':
@@ -360,7 +427,10 @@ async function present(e: GameEvent, final: GameState) {
       }
       await wait(300);
       return;
-    case 'damage':
+    case 'damage': {
+      const stats = useStore.getState().stats;
+      stats.mishaps[e.playerId] = (stats.mishaps[e.playerId] ?? 0) + 1;
+      saveStats();
       sfx.hit();
       emitAt(e.playerId, (p) => [
         { kind: 'quake', at: p, color: '#9e9e9e', size: 1.6 },
@@ -371,6 +441,7 @@ async function present(e: GameEvent, final: GameState) {
       st.pushBanner({ title: `-${e.amount} HP`, text: name(final, e.playerId), tone: 'bad' });
       await wait(450);
       return;
+    }
     case 'event':
       sfx.event();
       emitAt(e.playerId, (p) => [

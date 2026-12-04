@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { isPresenting, skipBeat } from '../host/localHost';
 import { timeline } from '../present/timeline';
+import { t } from '../i18n';
 import { useStore } from '../store';
+import { Icon } from './Icon';
 
 export function SkipControls() {
   const busy = useStore((s) => s.busy);
@@ -33,7 +35,7 @@ export function SkipControls() {
       timeline.held = false;
     };
   }, []);
-  if (!busy) return null;
+  if (!busy || useStore.getState().pres.shot) return null;
   const hold = (on: boolean) => {
     timeline.held = on;
     setHeld(on);
@@ -41,10 +43,10 @@ export function SkipControls() {
   return (
     <div className="skip-controls">
       <button className="btn sm" onClick={() => skipBeat()} title="Space / Enter">
-        Skip ⏭
+        <Icon name="skip" size={16} /> {t('skip.skip')}
       </button>
       <button className={`btn sm ${held ? 'on' : ''}`} onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerLeave={() => hold(false)} title="Hold F">
-        ⏩ 4×
+        <Icon name="fast" size={16} /> 4×
       </button>
     </div>
   );
