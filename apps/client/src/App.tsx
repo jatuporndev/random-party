@@ -33,6 +33,7 @@ export function App() {
   const screen = useStore((s) => s.screen);
   const modal = useStore((s) => s.modal);
   const set = useStore((s) => s.set);
+  const calm = useStore((s) => !!s.settings.reduceMotion);
   const t = useT();
   const l = lang();
   useEffect(() => {
@@ -40,7 +41,7 @@ export function App() {
   }, [l]);
   useEffect(() => startDevScene(), []);
   return (
-    <div className="app">
+    <div className={calm ? 'app calm' : 'app'}>
       <Suspense fallback={null}>
         <MenuBackdrop />
         <GlStage />

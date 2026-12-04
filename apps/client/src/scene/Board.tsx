@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { MAPS, awaiting, battleOf, playerById, type BoardMap, type GameState } from '@rp/core';
 import { sfx } from '../audio';
 import { BoardLights } from '../render/Lighting';
-import { groundRamp } from '../render/materials';
+import { once } from '../render/cache';
 import { Tabletop } from '../render/Tabletop';
 import { Dice3D } from '../board/Dice3D';
 import { BoardWorld, tileTop } from '../board/World';
@@ -173,47 +173,74 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
   );
 }
 
+const SPACE_ICON: Record<string, string> = { empty: 'path', monster: 'monster', treasure: 'treasure', town: 'town', castle: 'castle', event: 'event', trap: 'trap', boss: 'boss', shop: 'town' };
+
+const beamTexture = () =>
+  once('tex.beam', () => {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 128;
+    const g = c.getContext('2d')!;
+    const gr = g.createLinearGradient(0, 0, 0, 128);
+    gr.addColorStop(0, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 4, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  });
+
 function Destinations({ map }: { map: BoardMap }) {
   const shown = useStore((s) => s.shown)!;
   const busy = useStore((s) => s.busy);
   const hover = useStore((s) => s.hoverDest);
   const set = useStore((s) => s.set);
   const dispatch = useStore((s) => s.dispatch);
+  const t = useT();
   if (shown.phase !== 'move' || !shown.destinations || busy) return null;
   const cur = shown.players[shown.current];
   if (cur.control !== 'human' || !awaiting(shown).some((a) => a.playerId === cur.id)) return null;
-  const path = hover ? shown.destinations[hover] ?? [] : [];
+  const path = hover ? (shown.destinations[hover] ?? []) : [];
+  const go = (id: string) => {
+    set({ hoverDest: null });
+    sfx.click();
+    dispatch(cur.id, { type: 'MOVE', to: id });
+  };
+  const over = (id: string) => {
+    if (useStore.getState().hoverDest === id) return;
+    set({ hoverDest: id });
+    sfx.hover();
+  };
   return (
     <group>
       {Object.keys(shown.destinations).map((id) => {
         const s = map.spaces[id];
+        const y = tileTop(map, s);
         return (
-          <DestMarker
-            key={id}
-            x={s.x}
-            y={tileTop(map, s)}
-            z={s.z}
-            color={cur.color}
-            hovered={hover === id}
-            onOver={() => {
-              set({ hoverDest: id });
-              sfx.hover();
-            }}
-            onOut={() => set({ hoverDest: null })}
-            onClick={() => {
-              set({ hoverDest: null });
-              sfx.click();
-              dispatch(cur.id, { type: 'MOVE', to: id });
-            }}
-          />
+          <group key={id} position={[s.x, 0, s.z]}>
+            <DestBeam y={y} hovered={hover === id} onOver={() => over(id)} onOut={() => set({ hoverDest: null })} onClick={() => go(id)} />
+            <Html position={[0, y + 2.9, 0]} center zIndexRange={[15, 10]}>
+              <button
+                className={`dest-chip ${s.type} ${hover === id ? 'hovered' : ''}`}
+                aria-label={t(`space.${s.type}` as 'space.empty')}
+                onMouseEnter={() => over(id)}
+                onMouseLeave={() => set({ hoverDest: null })}
+                onClick={() => go(id)}
+              >
+                <Icon name={SPACE_ICON[s.type] ?? 'path'} size={26} />
+              </button>
+            </Html>
+          </group>
         );
       })}
       {path.slice(0, -1).map((id, i) => {
         const s = map.spaces[id];
         return (
-          <mesh key={`${id}${i}`} position={[s.x, tileTop(map, s) + 0.13, s.z]}>
-            <sphereGeometry args={[0.12, 10, 10]} />
-            <meshBasicMaterial color={cur.color} />
+          <mesh key={`${id}${i}`} position={[s.x, tileTop(map, s) + 0.2, s.z]}>
+            <sphereGeometry args={[0.16, 12, 12]} />
+            <meshBasicMaterial color="#ffe7a6" toneMapped={false} />
           </mesh>
         );
       })}
@@ -221,24 +248,41 @@ function Destinations({ map }: { map: BoardMap }) {
   );
 }
 
-function DestMarker({ x, y, z, color, hovered, onOver, onOut, onClick }: { x: number; y: number; z: number; color: string; hovered: boolean; onOver: () => void; onOut: () => void; onClick: () => void }) {
-  const ref = useRef<THREE.Group>(null!);
+const BEAM = '#ffd56b';
+
+function DestBeam({ y, hovered, onOver, onOut, onClick }: { y: number; hovered: boolean; onOver: () => void; onOut: () => void; onClick: () => void }) {
+  const beam = useRef<THREE.Mesh>(null!);
+  const ring = useRef<THREE.Mesh>(null!);
+  const ring2 = useRef<THREE.Mesh>(null!);
+  const phase = useRef(Math.random());
   useFrame(({ clock }) => {
-    ref.current.position.y = y + 0.1 + Math.sin(clock.elapsedTime * 5) * 0.08;
-    ref.current.rotation.y = clock.elapsedTime * 1.5;
+    const t = clock.elapsedTime + phase.current;
+    const k = (t * 0.8) % 1;
+    ring.current.scale.setScalar(1 + k * 0.9);
+    (ring.current.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
+    ring2.current.rotation.z = t * 0.6;
+    (beam.current.material as THREE.MeshBasicMaterial).opacity = (hovered ? 0.95 : 0.6) + Math.sin(t * 3) * 0.1;
+    beam.current.scale.set(hovered ? 1.12 : 1, 1, hovered ? 1.12 : 1);
   });
+  const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false } as const;
   return (
-    <group position={[x, 0, z]}>
-      <mesh position={[0, y + 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerOver={(e) => (e.stopPropagation(), onOver())} onPointerOut={onOut} onClick={(e) => (e.stopPropagation(), onClick())}>
-        <circleGeometry args={[0.85, 24]} />
-        <meshBasicMaterial color={color} transparent opacity={hovered ? 0.55 : 0.3} />
+    <group>
+      <mesh ref={beam} position={[0, y + 1.3, 0]} renderOrder={5}>
+        <cylinderGeometry args={[0.82, 0.92, 2.6, 32, 1, true]} />
+        <meshBasicMaterial {...add} color={BEAM} map={beamTexture()} side={THREE.DoubleSide} />
       </mesh>
-      <group ref={ref}>
-        <mesh position={[0, 1.3, 0]} rotation={[Math.PI, 0, 0]}>
-          <coneGeometry args={[0.2, 0.4, 4]} />
-          <meshToonMaterial color={color} gradientMap={groundRamp} emissive={color} emissiveIntensity={hovered ? 0.8 : 0.3} />
-        </mesh>
-      </group>
+      <mesh position={[0, y + 0.06, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerOver={(e) => (e.stopPropagation(), onOver())} onPointerOut={onOut} onClick={(e) => (e.stopPropagation(), onClick())}>
+        <circleGeometry args={[1.05, 32]} />
+        <meshBasicMaterial {...add} color={BEAM} opacity={hovered ? 0.6 : 0.35} />
+      </mesh>
+      <mesh ref={ring2} position={[0, y + 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.98, 1.12, 6, 1]} />
+        <meshBasicMaterial {...add} color="#fff1c0" opacity={0.9} />
+      </mesh>
+      <mesh ref={ring} position={[0, y + 0.07, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.9, 1.0, 40, 1]} />
+        <meshBasicMaterial {...add} color={BEAM} />
+      </mesh>
     </group>
   );
 }
@@ -261,6 +305,13 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
   const focus = useRef(new THREE.Vector3());
   const cine = useRef({ key: -1, t0: 0, cut: 'intro' as 'intro' | 'short', look: new THREE.Vector3() });
   const [cinematic, setCinematic] = useState(false);
+  const drag = useRef<{ on: boolean; from: THREE.Vector3 }>({ on: false, from: new THREE.Vector3() });
+  const lastKey = useRef('');
+  const bounds = useRef<{ x: number; z: number } | null>(null);
+  if (!bounds.current) {
+    const sp = Object.values(map.spaces);
+    bounds.current = { x: Math.max(...sp.map((p) => Math.abs(p.x))) + 2, z: Math.max(...sp.map((p) => Math.abs(p.z))) + 2 };
+  }
   useFrame((_, delta) => {
     const st = useStore.getState();
     const shown = st.shown;
@@ -293,14 +344,57 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
     }
     const cer = st.pres.ceremony;
     const cur = shown.players[shown.current];
+    const key = `${shown.current}:${st.move?.playerId ?? ''}:${!!cer}`;
+    if (key !== lastKey.current) {
+      lastKey.current = key;
+      if (st.camFree) st.set({ camFree: false });
+    }
+    const t: THREE.Vector3 = controls.current.target;
+    if (st.camFree || drag.current.on) {
+      const b = bounds.current!;
+      const cx = THREE.MathUtils.clamp(t.x, -b.x, b.x) - t.x;
+      const cz = THREE.MathUtils.clamp(t.z, -b.z, b.z) - t.z;
+      if (cx || cz) {
+        t.x += cx;
+        t.z += cz;
+        camera.position.x += cx;
+        camera.position.z += cz;
+      }
+      controls.current.update();
+      return;
+    }
     const castle = Object.values(map.spaces).find((x) => x.type === 'castle');
     const moveTarget = cer && castle ? new THREE.Vector3(castle.x, 0, castle.z + 1.2) : st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
     focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
-    const t: THREE.Vector3 = controls.current.target;
     const delta3 = focus.current.clone().sub(t).multiplyScalar(1 - Math.exp(-Math.min(delta, 0.1) * 2.2));
     t.add(delta3);
     camera.position.add(delta3);
     controls.current.update();
   });
-  return <OrbitControls ref={controls} camera={camera} enabled={enabled && !cinematic} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.5} maxPolarAngle={1.22} enableDamping />;
+  return (
+    <OrbitControls
+      ref={controls}
+      camera={camera}
+      enabled={enabled && !cinematic}
+      makeDefault
+      enablePan
+      screenSpacePanning={false}
+      panSpeed={1.1}
+      mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
+      touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }}
+      onStart={() => {
+        drag.current.on = true;
+        drag.current.from.copy(controls.current.target);
+      }}
+      onEnd={() => {
+        drag.current.on = false;
+        if (controls.current.target.distanceTo(drag.current.from) > 0.15) useStore.getState().set({ camFree: true });
+      }}
+      minDistance={9}
+      maxDistance={34}
+      minPolarAngle={0.5}
+      maxPolarAngle={1.22}
+      enableDamping
+    />
+  );
 }

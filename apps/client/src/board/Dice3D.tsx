@@ -1,10 +1,9 @@
-import { Html, RoundedBox } from '@react-three/drei';
+import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { once } from '../render/cache';
 import type { BoardMap, GameState } from '@rp/core';
-import { t } from '../i18n';
 import { timeline } from '../present/timeline';
 import { useStore } from '../store';
 import { FACE_VALUES, diceArc, faceUpQuaternion } from './dice';
@@ -36,10 +35,9 @@ function faceTexture(v: number) {
 }
 
 export function Dice3D({ map, origin }: { map: BoardMap; origin: (s: GameState, map: BoardMap) => THREE.Vector3 }) {
-  const dice = useStore((s) => s.pres.dice);
   const ref = useRef<THREE.Group>(null!);
   const mats = once('dice.mats', () => FACE_VALUES.map((v) => new THREE.MeshToonMaterial({ map: faceTexture(v) })));
-  const state = useRef({ key: -1, t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), target: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0) });
+  const state = useRef({ key: -1, t: 0, landedAt: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), target: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0) });
   const q = useMemo(() => new THREE.Quaternion(), []);
   useFrame((_, delta) => {
     const g = ref.current;
@@ -53,6 +51,7 @@ export function Dice3D({ map, origin }: { map: BoardMap; origin: (s: GameState, 
     if (st.key !== d.t0) {
       st.key = d.t0 ?? 0;
       st.t = 0;
+      st.landedAt = 0;
       const o = origin(shown, map);
       st.from.copy(o).add(new THREE.Vector3(0, 0.9, 0));
       st.to.copy(o).add(new THREE.Vector3(1.0, 0.45, 1.2));
@@ -67,18 +66,15 @@ export function Dice3D({ map, origin }: { map: BoardMap; origin: (s: GameState, 
     const spin = Math.pow(1 - arc.k, 2) * 16;
     g.quaternion.copy(q.setFromAxisAngle(st.axis, spin).multiply(st.target));
     const squash = arc.landed ? 1 : 1 - Math.max(0, 0.06 - arc.y) * 2.5;
-    g.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    if ((arc.landed || !d.rolling) && !st.landedAt) st.landedAt = performance.now();
+    const after = st.landedAt ? Math.max(0, (performance.now() - st.landedAt) / 1000 - 0.45) : 0;
+    const fade = Math.max(0, 1 - after * 4);
+    g.visible = fade > 0;
+    g.scale.set(fade / Math.sqrt(squash), fade * squash, fade / Math.sqrt(squash));
   });
   return (
     <group ref={ref} visible={false}>
       <RoundedBox args={[0.75, 0.75, 0.75]} radius={0.12} smoothness={3} material={mats} castShadow />
-      {dice && !dice.rolling && dice.value != null && (
-        <Html position={[0, 0.75, 0]} center zIndexRange={[20, 10]} style={{ pointerEvents: 'none' }}>
-          <div className="dice-steps">
-            {dice.value === 1 ? t('dice.step') : t('dice.steps', { n: dice.value })}
-          </div>
-        </Html>
-      )}
     </group>
   );
 }

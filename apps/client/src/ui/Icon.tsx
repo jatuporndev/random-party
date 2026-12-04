@@ -77,6 +77,7 @@ const ICONS: Record<string, Shape[]> = {
   trap: [{ d: 'M2 20 L5 10 L8 20 M8 20 L12 6 L16 20 M16 20 L19 10 L22 20 Z', f: C.steelD }, { d: 'M1 20 L23 20', f: 'none' }],
   boss: [{ d: 'M3 18 L2 7 L7 11 L12 4 L17 11 L22 7 L21 18 Z', f: C.gold }, { d: 'M3 18 L21 18 L21 21 L3 21 Z', f: C.goldD }, { d: 'M12 10 A1.5 1.5 0 1 1 11.9 10 Z', f: C.red }],
   path: [{ d: 'M12 8 A4 4 0 1 1 11.9 8 Z', f: C.cream }],
+  focus: [{ d: 'M12 5 A7 7 0 1 1 11.9 5 Z', f: 'none' }, { d: 'M12 1 L12 6 M12 18 L12 23 M1 12 L6 12 M18 12 L23 12', f: 'none' }, { d: 'M12 9.5 A2.5 2.5 0 1 1 11.9 9.5 Z', f: C.red }],
   poison: [{ d: 'M12 2 Q19 11 19 15 A7 7 0 0 1 5 15 Q5 11 12 2 Z', f: C.green }, { d: 'M9 14 L9 15 M15 14 L15 15 M10 18 Q12 17 14 18', f: 'none' }],
   sleep: [{ d: 'M19 14 A8 8 0 1 1 10 4 A6.5 6.5 0 0 0 19 14 Z', f: C.blue }, { d: 'M14 3 L18 3 L14 7 L18 7', f: 'none' }],
   seal: [{ d: 'M6 11 L18 11 L18 21 L6 21 Z', f: C.gold }, { d: 'M8.5 11 L8.5 7 Q8.5 3 12 3 Q15.5 3 15.5 7 L15.5 11', f: 'none' }, { d: 'M12 15 L12 17', f: 'none' }],

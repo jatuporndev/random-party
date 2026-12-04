@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ITEMS, MAPS, SHOP_STOCK, TOWNS, awaiting, battleOf, canEquip, equippedStats, expToNext, playerById, scoreOf, type GameState, type ItemDef, type PlayerState } from '@rp/core';
 import { sfx } from '../audio';
 import { humanAwaiting, quitLocalGame } from '../host/localHost';
-import { className, itemDesc, itemName, logLine, placeName, regionName, statusName, townName, useT } from '../i18n';
+import { className, itemDesc, itemName, logLine, statusName, townName, useT } from '../i18n';
 import { MiniStage } from '../render/Stage';
 import { HeroFigure } from '../scene/Figures';
 import { useStore } from '../store';
@@ -21,6 +21,8 @@ export function Hud() {
       <TopBar shown={shown} />
       <PartyCoins shown={shown} />
       <HeroPlate shown={shown} />
+      <FocusButton />
+      <RollResult />
       <Banners />
       <ActionPanel shown={shown} />
       <LogFeed shown={shown} />
@@ -45,10 +47,11 @@ function useHotkeys(shown: GameState) {
         st.set({ modal: st.modal ? null : 'pause' });
         return;
       }
-      if (st.modal || st.busy || !st.shown) return;
+      if (st.modal || !st.shown) return;
       const s = st.shown;
       const cur = s.players[s.current];
-      if (cur.control !== 'human') return;
+      if (e.key === 'c' || e.key === 'C') st.set({ camFree: false });
+      if (st.busy || cur.control !== 'human') return;
       if (e.key === 'i' || e.key === 'I') st.set({ modal: 'status', statusPlayer: cur.id });
       if (e.key === ' ' || e.key === 'Enter') {
         if ((e.target as HTMLElement)?.tagName === 'BUTTON') return;
@@ -69,12 +72,12 @@ function TopBar({ shown }: { shown: GameState }) {
   return (
     <>
       <div className="topbar" style={{ ['--pc' as never]: cur.color }}>
-        <div className="round-medal">
+        <div key={`r${shown.round}`} className="round-medal">
           <small>{t('hud.round')}</small>
           <b>{Math.min(shown.round, shown.settings.maxRounds)}</b>
           <small>/ {shown.settings.maxRounds}</small>
         </div>
-        <div className="turn-ribbon">
+        <div key={`p${shown.current}`} className="turn-ribbon">
           <Mark i={shown.current} color={cur.color} size={16} />
           {cur.control === 'ai' && <Icon name="cpu" size={16} />}
           {t('hud.turn', { name: cur.name })}
@@ -86,6 +89,32 @@ function TopBar({ shown }: { shown: GameState }) {
         <IconButton icon="pause" label={t('pause.title')} onClick={() => set({ modal: 'pause' })} />
       </div>
     </>
+  );
+}
+
+function RollResult() {
+  const dice = useStore((s) => s.pres.dice);
+  const t = useT();
+  if (!dice || dice.rolling || dice.value == null) return null;
+  return (
+    <div key={dice.t0} className="roll-result">
+      <span className="roll-burst" />
+      <span className="dice-steps">
+        <b>{dice.value}</b>
+        <small>{dice.value === 1 ? t('dice.step') : t('dice.steps', { n: dice.value }).replace(String(dice.value), '').trim()}</small>
+      </span>
+    </div>
+  );
+}
+
+function FocusButton() {
+  const free = useStore((s) => s.camFree);
+  const set = useStore((s) => s.set);
+  const t = useT();
+  return (
+    <div className={`focus-dock ${free ? 'free' : ''}`}>
+      <IconButton icon="focus" label={t('hud.focus')} className={free ? 'on' : ''} onClick={() => (sfx.click(), set({ camFree: false }))} />
+    </div>
   );
 }
 
@@ -120,7 +149,7 @@ function PartyCoins({ shown }: { shown: GameState }) {
                 <Icon name="gold" size={13} /> {p.gold}
               </span>
             </span>
-            <HpRing pct={pct} size={58}>
+            <HpRing key={p.hp} pct={pct} size={58}>
               <Icon name={CLASS_ICON[p.classId] ?? 'sword'} size={28} />
             </HpRing>
             <span className="coin-lv">{p.level}</span>
@@ -140,8 +169,8 @@ function HeroPlate({ shown }: { shown: GameState }) {
   const max = equippedStats(p).hp;
   const pct = Math.max(0, (p.hp / max) * 100);
   return (
-    <div className="hero-plate" style={{ ['--pc' as never]: p.color }} onClick={() => set({ modal: 'status', statusPlayer: p.id })}>
-      <HpRing pct={pct} size={96}>
+    <div key={p.id} className="hero-plate" style={{ ['--pc' as never]: p.color }} onClick={() => set({ modal: 'status', statusPlayer: p.id })}>
+      <HpRing key={p.hp} pct={pct} size={96}>
         <Icon name={CLASS_ICON[p.classId] ?? 'sword'} size={46} />
       </HpRing>
       <span className="plate-lv">{p.level}</span>
@@ -160,7 +189,7 @@ function HeroPlate({ shown }: { shown: GameState }) {
           <i style={{ width: `${(p.exp / expToNext(p.level)) * 100}%` }} />
         </div>
         <div className="plate-row">
-          <span className="gold-count">
+          <span key={p.gold} className="gold-count">
             <Icon name="gold" size={18} /> {p.gold}
           </span>
           {battleOf(shown, p.id) && (
@@ -283,7 +312,7 @@ function ActionPanel({ shown }: { shown: GameState }) {
       );
     }
     case 'move':
-      return <MovePanel shown={shown} />;
+      return null;
     case 'action': {
       const p = shown.pending;
       if (p?.type === 'challenge') {
@@ -322,67 +351,6 @@ function ActionPanel({ shown }: { shown: GameState }) {
     default:
       return null;
   }
-}
-
-const SPACE_ICON: Record<string, string> = {
-  empty: 'path',
-  monster: 'monster',
-  treasure: 'treasure',
-  town: 'town',
-  castle: 'castle',
-  event: 'event',
-  trap: 'trap',
-  boss: 'boss',
-  shop: 'town',
-};
-
-function MovePanel({ shown }: { shown: GameState }) {
-  const set = useStore((s) => s.set);
-  const dispatch = useStore((s) => s.dispatch);
-  const hover = useStore((s) => s.hoverDest);
-  const t = useT();
-  const map = MAPS[shown.settings.mapId];
-  const cur = shown.players[shown.current];
-  const dests = Object.keys(shown.destinations ?? {});
-  const label = (id: string) => {
-    const s = map.spaces[id];
-    if (s.ref && TOWNS[s.ref]) return townName(s.ref);
-    if (s.name) return placeName(s.name);
-    return t(`space.${s.type}` as 'space.empty');
-  };
-  return (
-    <div className="move-hint">
-      <div className="rolled">
-        <Icon name="dice" size={30} />
-        <b>{shown.roll ?? 0}</b>
-      </div>
-      <div className="dest-row">
-        {dests.map((id) => {
-          const s = map.spaces[id];
-          return (
-            <button
-              key={id}
-              className={`dest-chip ${s.type} ${hover === id ? 'hovered' : ''}`}
-              onMouseEnter={() => set({ hoverDest: id })}
-              onMouseLeave={() => set({ hoverDest: null })}
-              onFocus={() => set({ hoverDest: id })}
-              onClick={() => {
-                sfx.click();
-                set({ hoverDest: null });
-                dispatch(cur.id, { type: 'MOVE', to: id });
-              }}
-            >
-              <span className="dest-icon">
-                <Icon name={SPACE_ICON[s.type] ?? 'path'} size={26} />
-              </span>
-              <b>{label(id)}</b>
-              <small>{regionName(s.region)}</small>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 const STAT_KEYS = ['hp', 'at', 'df', 'mg', 'sp'] as const;

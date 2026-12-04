@@ -65,6 +65,7 @@ interface Store {
   ending: { start: number; skipped: boolean };
   lastSetup: NewGameSetup | null;
   hoverDest: string | null;
+  camFree: boolean;
   modal: null | 'status' | 'pause' | 'settings' | 'help';
   statusPlayer: string | null;
   handoff: string | null;
@@ -101,6 +102,7 @@ export const useStore = create<Store>((set, get) => ({
   ending: { start: 0, skipped: false },
   lastSetup: null,
   hoverDest: null,
+  camFree: false,
   modal: null,
   statusPlayer: null,
   handoff: null,

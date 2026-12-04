@@ -1515,7 +1515,7 @@ kbd {
 
 .banners {
   position: fixed;
-  top: 132px;
+  top: 210px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -1820,67 +1820,255 @@ kbd {
   max-width: 70vw;
 }
 .dest-chip {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 10px;
-  align-items: center;
-  min-width: 180px;
-  text-align: left;
-  border: 14px solid transparent;
-  border-image: var(--frame) 24 fill / 14px stretch;
-  padding: 0 6px 0 0;
-  background: none;
-  transition:
-    transform 0.15s cubic-bezier(0.2, 1.3, 0.4, 1),
-    filter 0.15s;
-}
-.dest-icon {
-  grid-row: span 2;
-  width: 44px;
-  height: 44px;
+  --ink: #2a1a0c;
+  width: 54px;
+  height: 54px;
   display: grid;
   place-items: center;
+  padding: 0;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 30%, #4a3626, #1c130c);
-  border: 2px solid var(--gold-lo);
+  border: 3px solid var(--gold-hi);
+  background: radial-gradient(circle at 50% 30%, #fff3c4, #e2bb63 55%, #a8782a);
+  box-shadow:
+    0 0 0 2px #1a0f08,
+    0 0 22px rgba(255, 213, 107, 0.85),
+    0 8px 14px rgba(0, 0, 0, 0.5);
+  animation: chipBob 1.4s ease-in-out infinite alternate;
+  transition: transform 0.15s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-.dest-chip b {
-  font-family: var(--f-head);
-  font-weight: 700;
-  font-size: 15px;
-}
-.dest-chip small {
-  font-size: 12px;
-  color: var(--cream-dim);
+@keyframes chipBob {
+  from {
+    translate: 0 -4px;
+  }
+  to {
+    translate: 0 6px;
+  }
 }
 .dest-chip:hover,
 .dest-chip.hovered {
-  transform: translateY(-8px);
-  filter: drop-shadow(0 0 12px rgba(233, 200, 119, 0.65));
+  transform: scale(1.3);
+  box-shadow:
+    0 0 0 2px #1a0f08,
+    0 0 36px rgba(255, 230, 150, 1),
+    0 8px 14px rgba(0, 0, 0, 0.5);
 }
-.dest-chip.monster .dest-icon,
-.dest-chip.boss .dest-icon {
-  border-color: #d0493a;
-  background: radial-gradient(circle at 50% 30%, #7a2a20, #2a0d08);
+.dest-chip.monster,
+.dest-chip.boss {
+  background: radial-gradient(circle at 50% 30%, #ffb3a3, #d0493a 55%, #7a1a14);
 }
-.dest-chip.treasure .dest-icon {
-  border-color: var(--gold-hi);
-  background: radial-gradient(circle at 50% 30%, #7a5a1c, #2a1c08);
+.dest-chip.town,
+.dest-chip.castle,
+.dest-chip.shop {
+  background: radial-gradient(circle at 50% 30%, #d4e6ff, #6aa0e8 55%, #2f4f7a);
 }
-.dest-chip.town .dest-icon,
-.dest-chip.castle .dest-icon,
-.dest-chip.shop .dest-icon {
-  border-color: #6aa0e8;
-  background: radial-gradient(circle at 50% 30%, #2f4f7a, #0f1a2a);
+.dest-chip.event {
+  background: radial-gradient(circle at 50% 30%, #ecd4ff, #b26ae6 55%, #4f2f6e);
 }
-.dest-chip.event .dest-icon {
-  border-color: #b26ae6;
-  background: radial-gradient(circle at 50% 30%, #4f2f6e, #1a0f26);
+.dest-chip.trap {
+  background: radial-gradient(circle at 50% 30%, #ffd9b3, #e88a3a 55%, #6e3f1a);
 }
-.dest-chip.trap .dest-icon {
-  border-color: #e88a3a;
-  background: radial-gradient(circle at 50% 30%, #6e3f1a, #2a1408);
+
+.focus-dock {
+  position: fixed;
+  left: 40px;
+  bottom: 148px;
+}
+.focus-dock.free .ibtn {
+  animation: focusCall 1s ease-in-out infinite alternate;
+}
+@keyframes focusCall {
+  to {
+    box-shadow:
+      0 0 0 3px rgba(0, 0, 0, 0.55),
+      0 0 22px rgba(233, 200, 119, 0.9);
+    transform: scale(1.12);
+  }
+}
+
+.roll-result {
+  position: fixed;
+  left: 50%;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: rollDock 1.9s cubic-bezier(0.3, 1.2, 0.5, 1) both;
+}
+@keyframes rollDock {
+  0% {
+    top: 32vh;
+    transform: translate(-50%, -50%) scale(0.2) rotate(-25deg);
+    opacity: 0;
+  }
+  14% {
+    top: 32vh;
+    transform: translate(-50%, -50%) scale(1.25) rotate(4deg);
+    opacity: 1;
+  }
+  24% {
+    top: 32vh;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  62% {
+    top: 32vh;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    top: 52px;
+    left: calc(50% + 128px);
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 1;
+  }
+}
+.roll-burst {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 213, 107, 0.55), transparent 65%);
+  animation: burst 1.2s ease-out both;
+}
+@keyframes burst {
+  from {
+    transform: scale(0.3);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.roll-result .dice-steps {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 6px solid transparent;
+  background:
+    radial-gradient(circle at 50% 30%, #3e2f24, #120c08 72%) padding-box,
+    conic-gradient(var(--gold-hi), var(--gold-lo), var(--gold-hi), var(--gold-lo), var(--gold-hi)) border-box;
+  box-shadow:
+    0 0 0 3px #0e0906,
+    0 16px 30px rgba(0, 0, 0, 0.7);
+  line-height: 1;
+}
+.roll-result b {
+  font-family: var(--f-head);
+  font-weight: 900;
+  font-size: 96px;
+  background: linear-gradient(180deg, #fff6d2, var(--gold) 48%, #a8782a 52%, #e2bb63);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 0 #2a1608);
+}
+.roll-result small {
+  margin-top: -4px;
+  font-family: var(--f-head);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--cream);
+}
+
+.hero-plate {
+  animation: plateIn 0.55s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes plateIn {
+  from {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+}
+.hp-ring {
+  animation: ringBump 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes ringBump {
+  from {
+    transform: scale(0.82);
+  }
+}
+.gold-count {
+  animation: goldBump 0.5s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes goldBump {
+  from {
+    transform: scale(1.6);
+    color: #fff;
+  }
+}
+.round-medal {
+  animation: medalFlip 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes medalFlip {
+  from {
+    transform: rotateY(180deg) scale(0.6);
+  }
+}
+.turn-ribbon {
+  animation: ribbonDrop 0.5s 0.15s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes ribbonDrop {
+  from {
+    transform: translateY(-30px) scaleX(0.3);
+    opacity: 0;
+  }
+}
+.medallion {
+  animation: medalBob 2.4s ease-in-out infinite alternate;
+}
+@keyframes medalBob {
+  to {
+    translate: 0 -6px;
+  }
+}
+.medallion-face .icon {
+  transition: transform 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.medallion:hover .medallion-face .icon {
+  transform: rotate(-200deg) scale(1.1);
+}
+.coin.cur {
+  transform: scale(1.1);
+  transform-origin: right center;
+}
+.coin.cur:hover {
+  transform: scale(1.1) translateX(-4px);
+}
+.party-coins .coin {
+  animation: menuIn 0.4s ease-out both;
+}
+.top-buttons,
+.party-coins,
+.log-feed {
+  animation: fadeDown 0.5s ease-out both;
+}
+@keyframes fadeDown {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+.choice {
+  animation: dealIn 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.choice:nth-child(2) {
+  animation-delay: 0.07s;
+}
+.choice:nth-child(3) {
+  animation-delay: 0.14s;
+}
+.ware {
+  animation: menuIn 0.35s ease-out both;
+}
+.log-line {
+  animation: menuIn 0.35s ease-out both;
 }
 
 .town-sheet {
@@ -3199,35 +3387,6 @@ kbd {
   font-size: 13px;
   color: var(--cream-dim);
 }
-.dice-steps {
-  font-family: var(--f-head);
-  font-weight: 900;
-  font-size: 30px;
-  color: var(--gold-hi);
-  white-space: nowrap;
-  -webkit-text-stroke: 6px #1a0f08;
-  paint-order: stroke fill;
-  animation: stepsIn 1.4s ease-out both;
-}
-@keyframes stepsIn {
-  0% {
-    transform: scale(0.2);
-    opacity: 0;
-  }
-  14% {
-    transform: scale(1.3);
-    opacity: 1;
-  }
-  26% {
-    transform: scale(1);
-  }
-  80% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
 .fx3d {
   font-family: var(--f-head);
   font-weight: 900;
@@ -3293,16 +3452,9 @@ kbd {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .screen,
-  .round-card,
-  .letterbox,
-  .caption,
-  .menu-item,
-  .hand-slot,
-  .medallion.pulse::after,
-  .float-hint,
-  .banner {
-    animation: none;
-  }
+.app.calm *,
+.app.calm *::before,
+.app.calm *::after {
+  animation-duration: 0.01s !important;
+  animation-iteration-count: 1 !important;
 }
