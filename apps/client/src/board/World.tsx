@@ -2,9 +2,9 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { once, onceFor } from '../render/cache';
 import type { BoardMap, BoardSpace, Region } from '@rp/core';
-import { G, cactus, deadTree, flower, lava, pine, rock, roundTree, shroom, tuft, type Part } from '../fx/Arena';
+import { DECO_GLOW, DECO_SOLID, G, cactus, deadTree, flower, lava, mergeParts, pine, rock, roundTree, shroom, tuft, type Part } from '../fx/Arena';
 import { placeName, townName, useT } from '../i18n';
 import { groundRamp, useMeshOutlines } from '../render/materials';
 import { Water } from '../render/Sky';
@@ -57,10 +57,10 @@ function Tiles({ map, t }: { map: BoardMap; t: Terrain }) {
   const small = Object.values(map.spaces).filter((s) => !isBig(s));
   const body = useRef<THREE.InstancedMesh>(null!);
   const top = useRef<THREE.InstancedMesh>(null!);
-  const geoBody = useMemo(() => new THREE.CylinderGeometry(0.62, 0.68, 0.24, 20), []);
-  const geoTop = useMemo(() => new THREE.CylinderGeometry(0.47, 0.47, 0.012, 20), []);
-  const matBody = useMemo(() => new THREE.MeshToonMaterial({ gradientMap: groundRamp }), []);
-  const matTop = useMemo(() => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3 }), []);
+  const geoBody = once('tile.body', () => new THREE.CylinderGeometry(0.62, 0.68, 0.24, 20));
+  const geoTop = once('tile.top', () => new THREE.CylinderGeometry(0.47, 0.47, 0.012, 20));
+  const matBody = once('tile.bodyMat', () => new THREE.MeshToonMaterial({ gradientMap: groundRamp }));
+  const matTop = once('tile.topMat', () => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3 }));
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
@@ -177,34 +177,14 @@ function makeDeco(t: Terrain, seed = 1337): DecoSet[] {
   return [...sets.values()];
 }
 
-function mergeParts(parts: Part[]) {
-  const e = new THREE.Euler();
-  const m = new THREE.Matrix4();
-  const c = new THREE.Color();
-  const geos = parts.map((p) => {
-    const g = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()).deleteAttribute('uv');
-    m.compose(new THREE.Vector3(...(p.pos ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(e.set(...(p.rot ?? [0, 0, 0]))), new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
-    g.applyMatrix4(m);
-    c.set(p.color);
-    if (p.glow) c.multiplyScalar(2);
-    const col = new Float32Array(g.attributes.position.count * 3);
-    for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return g;
-  });
-  const out = mergeGeometries(geos)!;
-  geos.forEach((g) => g.dispose());
-  return out;
-}
-
 function DecoMesh({ set }: { set: DecoSet }) {
   const solid = useRef<THREE.InstancedMesh>(null);
   const glow = useRef<THREE.InstancedMesh>(null);
-  const geos = useMemo(() => {
+  const geos = onceFor(set, 'geos', () => {
     const s = set.parts.filter((p) => !p.glow);
     const g = set.parts.filter((p) => p.glow);
     return { solid: s.length ? mergeParts(s) : null, glow: g.length ? mergeParts(g) : null, shadow: s.some((p) => p.geo !== G.blade) };
-  }, [set]);
+  });
   useLayoutEffect(() => {
     for (const mesh of [solid.current, glow.current]) {
       if (!mesh) continue;
@@ -222,15 +202,13 @@ function DecoMesh({ set }: { set: DecoSet }) {
   );
 }
 
-const DECO_SOLID = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: groundRamp });
-const DECO_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) {
   useT();
   const t = terrainFor(map);
-  const ground = useMemo(() => terrainGeometry(t), [t]);
-  const paths = useMemo(() => pathGeometry(t), [t]);
-  const deco = useMemo(() => makeDeco(t), [t]);
+  const ground = onceFor(t, 'ground', () => terrainGeometry(t));
+  const paths = onceFor(t, 'paths', () => pathGeometry(t));
+  const deco = onceFor(t, 'deco', () => makeDeco(t));
   const spaces = Object.values(map.spaces);
   const towns = spaces.filter((s) => s.type === 'town');
   const castle = spaces.find((s) => s.type === 'castle');

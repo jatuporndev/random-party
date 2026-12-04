@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { forwardRef, useEffect, useImperativeHandle, useMemo } from 'react';
 import { timeline } from '../present/timeline';
@@ -59,7 +60,13 @@ export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: Figur
     for (const h of ctl.rig.hulls) h.visible = outlines;
   }, [ctl, outlines]);
 
-  useEffect(() => () => ctl.rig.geometries.forEach((g) => g.dispose()), [ctl]);
+  useEffect(
+    () => () => {
+      ctl.rig.geometries.forEach((g) => g.dispose());
+      ctl.rig.root.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).skeleton.dispose());
+    },
+    [ctl],
+  );
 
   useEffect(() => {
     if (shadows) return;

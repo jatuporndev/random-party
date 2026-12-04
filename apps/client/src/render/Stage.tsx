@@ -1,12 +1,13 @@
 import { PerformanceMonitor, PerspectiveCamera, View } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { BoardScene } from '../scene/Board';
 import { MenuScene } from '../scene/MenuScene';
 import { PodiumScene } from '../ending/Podium';
 import { useStore } from '../store';
-import { BattleScene, useShownBattle } from '../ui/Battle';
+import { BattleScene } from '../ui/Battle';
+import { useShownBattle } from '../ui/battleState';
 import { Effects } from './Effects';
 import { StageLights } from './Lighting';
 import { MeshOutlineContext } from './materials';
@@ -51,13 +52,24 @@ function AutoQuality() {
   return <PerformanceMonitor key={tier} ms={300} iterations={10} threshold={0.9} flipflops={3} bounds={() => [50, Infinity]} onDecline={() => set({ qualityCap: lowerTier(tier) })} />;
 }
 
+function useFrameloop(): 'always' | 'never' {
+  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
+  useEffect(() => {
+    const on = () => setVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return visible ? 'always' : 'never';
+}
+
 export function MenuBackdrop() {
+  const frameloop = useFrameloop();
   const screen = useStore((s) => s.screen);
   const q = useQuality();
   if (screen !== 'menu' && screen !== 'setup') return null;
   return (
     <div className="gl-backdrop">
-      <Canvas shadows="soft" dpr={[1, Math.min(q.dpr[1], 1.5)]} gl={{ antialias: true, powerPreference: 'high-performance' }}>
+      <Canvas frameloop={frameloop} shadows="soft" dpr={[1, Math.min(q.dpr[1], 1.5)]} gl={{ antialias: true, powerPreference: 'high-performance' }}>
         <MenuScene />
       </Canvas>
     </div>
@@ -65,6 +77,7 @@ export function MenuBackdrop() {
 }
 
 export function GlStage() {
+  const frameloop = useFrameloop();
   const screen = useStore((s) => s.screen);
   const q = useQuality();
   const battle = useShownBattle();
@@ -72,7 +85,7 @@ export function GlStage() {
   const inBattle = game && !!battle;
   return (
     <div className={inBattle ? 'gl-layer battle' : 'gl-layer'}>
-      <Canvas shadows="soft" dpr={q.dpr} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} style={{ pointerEvents: game ? 'auto' : 'none' }}>
+      <Canvas frameloop={frameloop} shadows="soft" dpr={q.dpr} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} style={{ pointerEvents: game ? 'auto' : 'none' }}>
         <AutoQuality />
         <MeshOutlineContext.Provider value={q.outline === 'mesh'}>
           {screen === 'results' && <PodiumScene />}
@@ -116,9 +129,10 @@ export function PreviewView({ className, children, light = [2, 6, 4] }: { classN
 }
 
 export function MiniStage({ className, children, camera, target = [0, 0.55, 0] }: { className: string; children: ReactNode; camera: [number, number, number]; target?: [number, number, number] }) {
+  const frameloop = useFrameloop();
   return (
     <div className={className}>
-      <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }}>
+      <Canvas frameloop={frameloop} shadows dpr={[1, 1.5]} gl={{ antialias: true, alpha: true }}>
         <PreviewCamera position={camera} fov={30} target={target} />
         <StageLights position={[2, 4, 3]} half={4} />
         <ShadowCatcher />

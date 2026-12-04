@@ -422,10 +422,17 @@ body {
 .init-card {
   padding: 0;
 }
+.battle-head {
+  max-width: calc(100vw - 2 * 340px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
 .battle-head .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  font-size: 14px;
   padding: 0 4px;
   border-width: 9px;
   border-image-width: 9px;

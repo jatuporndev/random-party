@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { CLASSES, CLASS_ORDER, MAPS, PLAYER_COLORS } from '@rp/core';
-import { computeAwards, rankPlayers, type Award } from '../ending/awards';
-import { revealedCount } from '../ending/Podium';
+
+const MenuHeroes = lazy(() => import('./Previews').then((m) => ({ default: m.MenuHeroes })));
+const ClassPreview = lazy(() => import('./Previews').then((m) => ({ default: m.ClassPreview })));
+import { computeAwards, rankPlayers, revealedCount, type Award } from '../ending/awards';
 import { applyVolumes, playMusic, sfx, unlockAudio } from '../audio';
 import { continueLocalGame, hasSave, playAgain, quitLocalGame, startLocalGame } from '../host/localHost';
 import { LANGS, className, classTagline, itemName, placeName, skillDesc, skillName, useT, type UiKey } from '../i18n';
 import { QUALITY_TIERS } from '../render/quality';
-import { PreviewCamera, PreviewView, ShadowCatcher } from '../render/Stage';
-import { HeroFigure } from '../scene/Figures';
 import { useStore } from '../store';
 import { Icon, ItemIcon, Mark } from './Icon';
 
@@ -25,15 +25,9 @@ export function MainMenu() {
   };
   return (
     <div className="menu-screen screen">
-      <PreviewView className="menu-hero" light={[3, 5, 4]}>
-        <PreviewCamera position={[0, 1.2, 4.2]} fov={35} />
-        <ShadowCatcher y={-0.6} size={10} />
-        {CLASS_ORDER.map((c, i) => (
-          <group key={c} position={[(i - 2.5) * 0.85, -0.6 + Math.abs(i - 2.5) * 0.04, -Math.abs(i - 2.5) * 0.25]} rotation={[0, (2.5 - i) * 0.12, 0]}>
-            <HeroFigure classId={c} color={PLAYER_COLORS[i % 4]} variant={i} anim={{ kind: 'idle', t0: -i * 400 }} />
-          </group>
-        ))}
-      </PreviewView>
+      <Suspense fallback={<div className="menu-hero" />}>
+        <MenuHeroes />
+      </Suspense>
       <h1 className="logo">
         <span>RANDOM</span>
         <span className="logo-2">PARTY</span>
@@ -176,11 +170,9 @@ export function Setup() {
           ))}
         </div>
         <div className="class-pick">
-          <PreviewView className="class-preview" light={[2, 4, 3]}>
-            <PreviewCamera position={[0, 0.75, 3.4]} fov={30} target={[0, 0.55, 0]} />
-            <ShadowCatcher />
-            <HeroFigure key={`${cls.id}${cheer}`} classId={cls.id} color={PLAYER_COLORS[sel]} variant={sel} anim={{ kind: 'victory', t0: performance.now() }} />
-          </PreviewView>
+          <Suspense fallback={<div className="class-preview" />}>
+            <ClassPreview classId={cls.id} sel={sel} cheer={cheer} />
+          </Suspense>
           <div className="class-info">
             <h3 style={{ color: cls.color }}>
               <Icon name={CLASS_ICON[cls.id]} size={24} /> {className(cls.id)}

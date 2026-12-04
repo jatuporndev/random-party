@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { EffectComposer, EffectComposerContext } from '@react-three/postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { BloomEffect, BrightnessContrastEffect, EffectPass, HueSaturationEffect, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect, type Effect, type Pass } from 'postprocessing';
-import { useContext, useLayoutEffect } from 'react';
+import { useContext, useEffect, useLayoutEffect } from 'react';
 import { INK } from './materials';
 import { InkOutlineEffect } from './InkOutline';
 import { useQuality, type QualityProfile } from './quality';
@@ -44,6 +44,7 @@ function Chain({ q, fade }: { q: QualityProfile; fade: [number, number] }) {
       }
     };
   }, [composer, normalPass, scene, camera, q, fade[0], fade[1]]);
+  useEffect(() => () => composer.dispose(), [composer]);
   return null;
 }
 

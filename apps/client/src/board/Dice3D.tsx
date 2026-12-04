@@ -2,6 +2,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { once } from '../render/cache';
 import type { BoardMap, GameState } from '@rp/core';
 import { t } from '../i18n';
 import { timeline } from '../present/timeline';
@@ -37,7 +38,7 @@ function faceTexture(v: number) {
 export function Dice3D({ map, origin }: { map: BoardMap; origin: (s: GameState, map: BoardMap) => THREE.Vector3 }) {
   const dice = useStore((s) => s.pres.dice);
   const ref = useRef<THREE.Group>(null!);
-  const mats = useMemo(() => FACE_VALUES.map((v) => new THREE.MeshToonMaterial({ map: faceTexture(v) })), []);
+  const mats = once('dice.mats', () => FACE_VALUES.map((v) => new THREE.MeshToonMaterial({ map: faceTexture(v) })));
   const state = useRef({ key: -1, t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), target: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0) });
   const q = useMemo(() => new THREE.Quaternion(), []);
   useFrame((_, delta) => {

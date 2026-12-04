@@ -19,6 +19,7 @@ import {
   type Region,
 } from '@rp/core';
 import { sfx } from '../audio';
+import { useShownBattle } from './battleState';
 import { StageLights } from '../render/Lighting';
 import { Arena, ARENA } from '../fx/Arena';
 import { camFx } from '../fx/bus';
@@ -31,14 +32,6 @@ import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
 import { fighterName, itemName, skillName, statusName, t, useT } from '../i18n';
 import { useStore } from '../store';
 import { Icon, ItemIcon } from './Icon';
-
-export function useShownBattle(): BattleState | undefined {
-  const shown = useStore((s) => s.shown);
-  const presBattle = useStore((s) => s.pres.battle);
-  if (!shown) return undefined;
-  const live = shown.battles.find((b) => b.id === shown.activeBattle);
-  return presBattle ?? (shown.phase === 'battle' ? live : undefined);
-}
 
 export function BattleOverlay() {
   const shown = useStore((s) => s.shown)!;

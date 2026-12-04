@@ -1,12 +1,37 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { once, onceFor } from '../render/cache';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Region } from '@rp/core';
 import { groundRamp } from '../render/materials';
 import { timeline } from '../present/timeline';
 import { particles } from './FxStage';
 
 export type Part = { geo: THREE.BufferGeometry; color: string; pos?: [number, number, number]; scale?: [number, number, number]; rot?: [number, number, number]; glow?: boolean };
+export function mergeParts(parts: Part[]) {
+  const e = new THREE.Euler();
+  const m = new THREE.Matrix4();
+  const c = new THREE.Color();
+  const geos = parts.map((p) => {
+    const g = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()).deleteAttribute('uv');
+    m.compose(new THREE.Vector3(...(p.pos ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(e.set(...(p.rot ?? [0, 0, 0]))), new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
+    g.applyMatrix4(m);
+    c.set(p.color);
+    if (p.glow) c.multiplyScalar(2);
+    const col = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < col.length; i += 3) col.set([c.r, c.g, c.b], i);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const out = mergeGeometries(geos)!;
+  geos.forEach((g) => g.dispose());
+  return out;
+}
+
+export const DECO_SOLID = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: groundRamp });
+export const DECO_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+
 export type Prop = { parts: Part[]; count: number; min: number; max: number; size: [number, number] };
 
 export const G = {
@@ -138,17 +163,17 @@ function rng(seed: string) {
 }
 
 function Scatter({ prop, seed }: { prop: Prop; seed: string }) {
-  const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
-  const mats = useMemo(
-    () => prop.parts.map((p) => (p.glow ? new THREE.MeshBasicMaterial({ color: new THREE.Color(p.color).multiplyScalar(2), toneMapped: false }) : new THREE.MeshToonMaterial({ color: p.color, gradientMap: groundRamp }))),
-    [prop],
-  );
+  const solid = useRef<THREE.InstancedMesh>(null);
+  const glow = useRef<THREE.InstancedMesh>(null);
+  const geos = onceFor(prop, 'geos', () => {
+    const s = prop.parts.filter((p) => !p.glow);
+    const g = prop.parts.filter((p) => p.glow);
+    return { solid: s.length ? mergeParts(s) : null, glow: g.length ? mergeParts(g) : null };
+  });
   useLayoutEffect(() => {
     const r = rng(seed);
     const m = new THREE.Matrix4();
-    const local = new THREE.Matrix4();
-    const e = new THREE.Euler();
-    let n = 0;
+    const mats: THREE.Matrix4[] = [];
     for (let i = 0; i < prop.count; i++) {
       const a = r() * Math.PI * 2;
       const back = Math.sin(a) < 0;
@@ -158,26 +183,22 @@ function Scatter({ prop, seed }: { prop: Prop; seed: string }) {
       const z = Math.sin(a) * d - (back ? 0 : 0.5);
       const dd = Math.hypot(x / 1.3, z);
       const y = dd > 9 ? Math.min(3.2, Math.pow((dd - 9) / 20, 1.4) * (2.5 + noise(x, z) * 2.2)) : 0;
+      const spin = r() * Math.PI * 2;
       if (z > 2.5 && Math.abs(x) < 6) continue;
-      m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI * 2), new THREE.Vector3(s, s, s));
-      prop.parts.forEach((p, j) => {
-        local.compose(new THREE.Vector3(...(p.pos ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(e.set(...(p.rot ?? [0, 0, 0]))), new THREE.Vector3(...(p.scale ?? [1, 1, 1])));
-        refs.current[j]?.setMatrixAt(n, m.clone().multiply(local));
-      });
-      n++;
+      mats.push(m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin), new THREE.Vector3(s, s, s)).clone());
     }
-    for (const x of refs.current) {
-      if (!x) continue;
-      x.count = n;
-      x.instanceMatrix.needsUpdate = true;
+    for (const mesh of [solid.current, glow.current]) {
+      if (!mesh) continue;
+      mats.forEach((x, i) => mesh.setMatrixAt(i, x));
+      mesh.count = mats.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
-  }, [prop, seed]);
-  useEffect(() => () => mats.forEach((x) => x.dispose()), [mats]);
+  }, [prop, seed, geos]);
   return (
     <>
-      {prop.parts.map((p, j) => (
-        <instancedMesh key={j} ref={(x) => (refs.current[j] = x)} args={[p.geo, mats[j], prop.count]} castShadow={!p.glow} receiveShadow={!p.glow} />
-      ))}
+      {geos.solid && <instancedMesh ref={solid} args={[geos.solid, DECO_SOLID, prop.count]} castShadow receiveShadow />}
+      {geos.glow && <instancedMesh ref={glow} args={[geos.glow, DECO_GLOW, prop.count]} />}
     </>
   );
 }
@@ -199,7 +220,7 @@ function noise(x: number, z: number) {
 }
 
 function useGround(color: string) {
-  return useMemo(() => {
+  return once(`arena.ground.${color}`, () => {
     const g = new THREE.PlaneGeometry(130, 130, 90, 90);
     g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
@@ -223,11 +244,11 @@ function useGround(color: string) {
     g.dispose();
     flat.computeVertexNormals();
     return flat;
-  }, [color]);
+  });
 }
 
 function useDirt(color: string) {
-  return useMemo(() => {
+  return once(`arena.dirt.${color}`, () => {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 128;
     const ctx = cv.getContext('2d')!;
@@ -240,7 +261,7 @@ function useDirt(color: string) {
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
-  }, [color]);
+  });
 }
 
 export function Arena({ region, seed }: { region: Region; seed: string }) {

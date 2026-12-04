@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { BOUNCES, DICE_MS } from './timing';
+
+export { BOUNCES, DICE_MS };
 
 export const FACE_VALUES = [3, 4, 1, 6, 2, 5];
 
@@ -33,8 +36,6 @@ export function faceUp(q: THREE.Quaternion) {
   return value;
 }
 
-export const DICE_MS = 850;
-export const BOUNCES = [0.0, 0.42, 0.68, 0.86];
 const HEIGHTS = [1.2, 0.5, 0.15];
 
 export function diceArc(t: number) {

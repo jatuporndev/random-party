@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
 
 export type FxKind = 'spark' | 'ring' | 'star' | 'slash' | 'dome' | 'bolt' | 'rise' | 'dust' | 'burst' | 'number' | 'quake' | 'notes' | 'coins';
 

@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { startDevScene } from './host/localHost';
 import { lang, useT } from './i18n';
-import { GlStage, MenuBackdrop } from './render/Stage';
 import { useStore } from './store';
-import { BattleOverlay, useShownBattle } from './ui/Battle';
-import { Gallery } from './ui/Gallery';
-import { Hud } from './ui/Hud';
+import { useShownBattle } from './ui/battleState';
 import { HelpPanel, MainMenu, Results, SettingsPanel, Setup } from './ui/Menus';
 import { SkipControls } from './ui/SkipControls';
 import { Cinematic, Coach } from './ui/Story';
+
+const GlStage = lazy(() => import('./render/Stage').then((m) => ({ default: m.GlStage })));
+const MenuBackdrop = lazy(() => import('./render/Stage').then((m) => ({ default: m.MenuBackdrop })));
+const Hud = lazy(() => import('./ui/Hud').then((m) => ({ default: m.Hud })));
+const BattleOverlay = lazy(() => import('./ui/Battle').then((m) => ({ default: m.BattleOverlay })));
+const Gallery = lazy(() => import('./ui/Gallery').then((m) => ({ default: m.Gallery })));
 
 function Iris() {
   const battle = useShownBattle();
@@ -38,21 +41,29 @@ export function App() {
   useEffect(() => startDevScene(), []);
   return (
     <div className="app">
-      <MenuBackdrop />
-      <GlStage />
+      <Suspense fallback={null}>
+        <MenuBackdrop />
+        <GlStage />
+      </Suspense>
       {screen === 'menu' && <MainMenu />}
       {screen === 'setup' && <Setup />}
       {screen === 'game' && (
         <>
-          <Hud />
-          <BattleOverlay />
+          <Suspense fallback={null}>
+            <Hud />
+            <BattleOverlay />
+          </Suspense>
           <SkipControls />
           <Cinematic />
           <Coach />
         </>
       )}
       {screen === 'results' && <Results />}
-      {screen === 'gallery' && <Gallery />}
+      {screen === 'gallery' && (
+        <Suspense fallback={null}>
+          <Gallery />
+        </Suspense>
+      )}
       {screen !== 'game' && modal && (
         <div className="modal-back" onClick={(e) => e.target === e.currentTarget && set({ modal: null })}>
           {modal === 'settings' && <SettingsPanel />}

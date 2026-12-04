@@ -2,6 +2,7 @@ import {
   applyAction,
   awaiting,
   createGame,
+  mapOf,
   nextAiStep,
   playerById,
   randomSeed,
@@ -12,7 +13,7 @@ import {
   type NewGameOptions,
 } from '@rp/core';
 import { playMusic, sfx } from '../audio';
-import { BOUNCES, DICE_MS } from '../board/dice';
+import { BOUNCES, DICE_MS } from '../board/timing';
 import { INTRO, INTRO_SHORT } from '../cutscenes/intro';
 import { emptyStats } from '../ending/awards';
 import { simulateGame } from './simulate';
@@ -102,6 +103,7 @@ export function startDevScene() {
   if (!import.meta.env.DEV) return;
   const scene = new URLSearchParams(location.search).get('scene');
   if (scene === 'results') load(simulateGame(devSeed() ?? 7, 4, 6).state);
+  if (scene === 'battle') load(simulateGame(devSeed() ?? 7, 2, 8, (s) => s.phase === 'battle').state);
 }
 
 export function playAgain() {
@@ -157,7 +159,7 @@ function load(s: GameState) {
     ending: { start: performance.now(), skipped: false },
     dispatch,
   });
-  playMusic(s.phase === 'battle' ? 'battle' : 'board');
+  playMusic(s.phase === 'gameOver' ? 'victory' : s.phase === 'battle' ? 'battle' : 'board');
   save();
   scheduleAi();
 }
@@ -202,7 +204,7 @@ async function pump() {
     if (item.state.phase === 'gameOver') {
       await wait(1200);
       useStore.getState().set({ screen: 'results', ending: { start: performance.now(), skipped: false } });
-      playMusic('menu');
+      playMusic('victory');
     }
   }
   useStore.getState().set({ busy: false });
@@ -276,7 +278,7 @@ async function present(e: GameEvent, final: GameState) {
       st.set({ move: { playerId: e.playerId, path: e.path, from, start: performance.now(), stepMs } });
       for (let i = 0; i < e.path.length; i++) {
         await wait(260);
-        sfx.step();
+        sfx.step(mapOf(shown).spaces[e.path[i]]?.region);
       }
       await wait(120);
       st.set({ move: null, shown: { ...shown, players: shown.players.map((p) => (p.id === e.playerId ? { ...p, position: e.path[e.path.length - 1] } : p)) } });

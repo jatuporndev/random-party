@@ -2,15 +2,14 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { once } from '../render/cache';
 import { BoardLights } from '../render/Lighting';
 import { groundRamp } from '../render/materials';
 import { CloudShadows, Clouds, SKY_HORIZON, SkyDome } from '../render/Sky';
 import { HeroFigure } from '../scene/Figures';
 import { buildCastle } from '../board/landmarks';
 import { useStore } from '../store';
-import { rankPlayers } from './awards';
-
-export const REVEAL_MS = 1500;
+import { rankPlayers, revealedCount } from './awards';
 
 const SPOTS: [number, number, number][] = [
   [0, 0.9, 0],
@@ -18,11 +17,6 @@ const SPOTS: [number, number, number][] = [
   [1.5, 0.35, 0.2],
   [3.1, 0, 0.6],
 ];
-
-export function revealedCount(start: number, total: number, skipped: boolean) {
-  if (skipped) return total;
-  return Math.max(0, Math.min(total, Math.floor((performance.now() - start) / REVEAL_MS) + 1));
-}
 
 function Confetti({ active }: { active: () => boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null!);
@@ -75,7 +69,7 @@ function Confetti({ active }: { active: () => boolean }) {
 export function PodiumScene() {
   const shown = useStore((s) => s.shown);
   const ending = useStore((s) => s.ending);
-  const castle = useMemo(() => buildCastle(), []);
+  const castle = once('podium.castle', () => buildCastle());
   const cam = useRef<THREE.PerspectiveCamera>(null!);
   useFrame(({ clock }) => {
     const a = Math.sin(clock.elapsedTime * 0.15) * 0.12;

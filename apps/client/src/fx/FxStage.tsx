@@ -2,6 +2,7 @@ import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { once } from '../render/cache';
 import { timeline } from '../present/timeline';
 import { fxBus, type FxEvent } from './bus';
 
@@ -51,8 +52,8 @@ export const particles = new Pool();
 
 function Particles() {
   const ref = useRef<THREE.InstancedMesh>(null!);
-  const geo = useMemo(() => new THREE.OctahedronGeometry(0.055, 0), []);
-  const mat = useMemo(() => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }), []);
+  const geo = once('fx.sparkGeo', () => new THREE.OctahedronGeometry(0.055, 0));
+  const mat = once('fx.sparkMat', () => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   useEffect(() => {
     const m = ref.current;
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
@@ -285,8 +286,8 @@ function spawnCoins(at: THREE.Vector3, count: number) {
 
 function Coins() {
   const ref = useRef<THREE.InstancedMesh>(null!);
-  const geo = useMemo(() => new THREE.CylinderGeometry(0.1, 0.1, 0.03, 14).rotateX(Math.PI / 2), []);
-  const mat = useMemo(() => new THREE.MeshToonMaterial({ color: '#ffd23f', emissive: '#a86b00', emissiveIntensity: 0.4 }), []);
+  const geo = once('fx.coinGeo', () => new THREE.CylinderGeometry(0.1, 0.1, 0.03, 14).rotateX(Math.PI / 2));
+  const mat = once('fx.coinMat', () => new THREE.MeshToonMaterial({ color: '#ffd23f', emissive: '#a86b00', emissiveIntensity: 0.4 }));
   useEffect(() => {
     ref.current.frustumCulled = false;
   }, []);

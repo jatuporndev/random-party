@@ -40,3 +40,10 @@ export function computeAwards(s: GameState, stats: GameStats): Award[] {
   if (out.length < 4) add('level', best(s.players, (p) => p.level));
   return out.slice(0, 4);
 }
+
+export const REVEAL_MS = 1500;
+
+export function revealedCount(start: number, total: number, skipped: boolean) {
+  if (skipped) return total;
+  return Math.max(0, Math.min(total, Math.floor((performance.now() - start) / REVEAL_MS) + 1));
+}
