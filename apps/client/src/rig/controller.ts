@@ -83,7 +83,7 @@ export class RigController implements FigureHandle {
     for (const [name, def] of Object.entries(spec.clips) as [ClipName, ClipDef][]) this.clips.set(name, compileClip(def, spec.rest));
     this.clip = this.resolve('idle');
     this.frame = sampleClip(this.clip, 0);
-    for (const name of ['capeA', 'capeB', 'plume']) {
+    for (const name of ['capeA', 'capeB', 'plume', 'tail', 'crest']) {
       const joint = spec.rig.joints[name];
       if (joint) this.springs.push({ joint, angle: name === 'capeA' ? 0.1 : 0, vel: 0, prev: null });
     }
@@ -294,7 +294,7 @@ export class RigController implements FigureHandle {
         let target: number;
         let lo: number;
         let hi: number;
-        if (name === 'plume') {
+        if (!name.startsWith('cape')) {
           target = THREE.MathUtils.clamp(vz * 0.12 - vy * 0.1, -0.5, 0.6);
           lo = -0.6;
           hi = 0.7;
@@ -326,6 +326,7 @@ export class RigController implements FigureHandle {
     const open = Math.max(0.08, Math.min(f.eyes, blink));
     for (const e of r.eyes) e.scale.set(1, open, 1);
     if (r.mouth) r.mouth.scale.set(1 - f.mouth * 0.15, 0.6 + f.mouth * 1.8, 1);
+    if (r.jaw) r.jaw.quaternion.multiply(_q.setFromAxisAngle(X, f.mouth * r.jawOpen));
     r.brows.forEach((b, i) => {
       const side = i % 2 === 0 ? 1 : -1;
       b.rotation.z = side * f.brow * 0.45;

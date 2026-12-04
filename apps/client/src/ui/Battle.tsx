@@ -188,7 +188,7 @@ export function BattleScene({ battle }: { battle: BattleState }) {
   const figure = (c: Combatant, anim: FigureAnim, facing: number) => {
     if (c.kind === 'player') {
       const p = playerById(shown, c.id)!;
-      return <HeroFigure classId={p.classId} color={p.color} variant={shown.players.indexOf(p)} anim={anim} facing={facing} scale={1.3} />;
+      return <HeroFigure classId={p.classId} color={p.color} variant={shown.players.indexOf(p)} equipment={p.equipment} anim={anim} facing={facing} scale={1.3} />;
     }
     const m = MONSTERS[c.id];
     return <MonsterFigure monster={m} anim={anim} facing={facing} scale={m.category === 'boss' ? 1.15 : 1.5} />;

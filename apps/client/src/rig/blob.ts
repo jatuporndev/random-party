@@ -2,7 +2,102 @@ import * as THREE from 'three';
 import { RigBuilder, geo, rigMaterial, type Rig } from './build';
 import type { ClipDef, ClipName, Pose } from './types';
 
-export function buildBlob(body: string, accent: string): Rig {
+export type BlobKind = 'slime' | 'wisp' | 'chest';
+
+function addEyes(b: RigBuilder, parent: THREE.Object3D, y: number, z: number, spread: number, size: number, tilt = -0.25) {
+  const ink = rigMaterial('#24152f', 'flat');
+  for (const s of [1, -1]) {
+    const eye = new THREE.Group();
+    eye.position.set(spread * s, y, z);
+    eye.rotation.set(tilt, 0.32 * s, 0);
+    parent.add(eye);
+    b.part(geo.ball(size, 12, 10), ink, eye, [0, 0, 0], { scale: [0.75, 1.15, 0.45] });
+    b.part(geo.ball(size * 0.3, 8, 6), rigMaterial('#ffffff', 'flat'), eye, [0.02 * s, size * 0.47, size * 0.4]);
+    b.eyes.push(eye);
+  }
+}
+
+function addGlow(b: RigBuilder, parent: THREE.Object3D, accent: string, pos: [number, number, number]) {
+  const glow = new THREE.Group();
+  glow.position.set(...pos);
+  b.part(geo.ball(0.16, 16, 12), rigMaterial(accent, 'glow'), glow, [0, 0, 0], { shadow: false });
+  b.part(geo.ball(0.08, 12, 8), rigMaterial('#ffffff', 'glow'), glow, [0, 0, 0], { shadow: false });
+  parent.add(glow);
+  b.glow = glow;
+}
+
+export function buildBlob(body: string, accent: string, kind: BlobKind = 'slime'): Rig {
+  if (kind === 'wisp') return buildWisp(body, accent);
+  if (kind === 'chest') return buildChest(body, accent);
+  return buildSlime(body, accent);
+}
+
+function buildWisp(body: string, accent: string): Rig {
+  const b = new RigBuilder();
+  const flame = rigMaterial(body);
+  const bodyJ = b.joint('body', b.root);
+  const lift = 0.3;
+  b.part(
+    geo.lathe(
+      [
+        [0.001, lift],
+        [0.26, lift + 0.05],
+        [0.4, lift + 0.2],
+        [0.42, lift + 0.38],
+        [0.34, lift + 0.56],
+        [0.18, lift + 0.72],
+        [0.001, lift + 0.82],
+      ],
+      18,
+    ),
+    flame,
+    bodyJ,
+  );
+  b.part(geo.ball(0.24, 12, 8), rigMaterial(accent, 'glow'), bodyJ, [0, lift + 0.2, 0], { scale: [1, 0.8, 0.6], shadow: false });
+  const tip = b.joint('tip', bodyJ, 0, lift + 0.72, -0.02);
+  b.part(geo.cone(0.2, 0.5, 10), flame, tip, [0, 0.2, 0], { rot: [0, 0, 0.2] });
+  b.part(geo.cone(0.09, 0.3, 8), rigMaterial(accent), tip, [0.12, 0.05, 0.05], { rot: [0, 0, -0.6] });
+  b.part(geo.cone(0.09, 0.28, 8), rigMaterial(accent), tip, [-0.14, 0.0, 0.02], { rot: [0, 0, 0.7] });
+  for (const s of [1, -1]) b.part(geo.cone(0.08, 0.26, 8), flame, bodyJ, [0.42 * s, lift + 0.3, 0], { rot: [0, 0, -1.2 * s] });
+  const face = b.joint('face', bodyJ, 0, lift + 0.36, 0);
+  addEyes(b, face, 0.08, 0.4, 0.14, 0.08, -0.1);
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -0.09, 0.42);
+  face.add(mouth);
+  b.part(geo.ball(0.07, 12, 8), rigMaterial('#5a1a10', 'flat'), mouth, [0, 0, 0], { scale: [1, 0.5, 0.3] });
+  b.mouth = mouth;
+  for (const s of [1, -1]) b.part(geo.ball(0.045, 8, 6), rigMaterial('#ffd1a8', 'glow'), face, [0.27 * s, -0.03, 0.34], { scale: [1, 0.55, 0.4], shadow: false });
+  addGlow(b, bodyJ, accent, [0, lift + 1.0, 0.15]);
+  return b.finish();
+}
+
+function buildChest(body: string, accent: string): Rig {
+  const b = new RigBuilder();
+  const wood = rigMaterial(body);
+  const band = rigMaterial(accent, 'metal');
+  const bodyJ = b.joint('body', b.root);
+  b.part(geo.box(0.86, 0.46, 0.62), wood, bodyJ, [0, 0.25, 0]);
+  for (const x of [-0.3, 0.3]) b.part(geo.box(0.08, 0.48, 0.64), band, bodyJ, [x, 0.25, 0], { outline: 0 });
+  b.part(geo.box(0.88, 0.06, 0.64), band, bodyJ, [0, 0.47, 0], { outline: 0 });
+  for (const x of [-0.25, -0.12, 0, 0.12, 0.25]) b.part(geo.cone(0.04, 0.09, 4), rigMaterial('#fffaf0'), bodyJ, [x, 0.53, 0.27], { outline: 0 });
+  b.part(geo.box(0.76, 0.04, 0.5), rigMaterial('#3a1020', 'flat'), bodyJ, [0, 0.49, 0], { shadow: false });
+  const tip = b.joint('tip', bodyJ, 0, 0.5, 0.1);
+  b.part(geo.cap(0.08, 0.4), rigMaterial('#ff6f91'), tip, [0, 0.05, 0.28], { rot: [Math.PI / 2 - 0.3, 0, 0], scale: [1.3, 1, 0.5] });
+  const lid = b.joint('lid', bodyJ, 0, 0.5, -0.31);
+  b.part(new THREE.CylinderGeometry(0.31, 0.31, 0.86, 14, 1, false, 0, Math.PI), wood, lid, [0, 0, 0.31], { rot: [0, 0, Math.PI / 2] });
+  b.part(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 14, 1, false, 0, Math.PI), band, lid, [0.3, 0, 0.31], { rot: [0, 0, Math.PI / 2], outline: 0 });
+  b.part(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 14, 1, false, 0, Math.PI), band, lid, [-0.3, 0, 0.31], { rot: [0, 0, Math.PI / 2], outline: 0 });
+  for (const x of [-0.25, -0.12, 0, 0.12, 0.25]) b.part(geo.cone(0.04, 0.09, 4), rigMaterial('#fffaf0'), lid, [x, -0.03, 0.58], { rot: [Math.PI, 0, 0], outline: 0 });
+  b.part(geo.box(0.12, 0.14, 0.05), band, lid, [0, 0.04, 0.63]);
+  const face = b.joint('face', lid, 0, 0.18, 0.5);
+  addEyes(b, face, 0, 0.06, 0.18, 0.08, -0.5);
+  b.jaw = lid;
+  b.jawOpen = -0.9;
+  addGlow(b, bodyJ, accent, [0, 1.0, 0.1]);
+  return b.finish();
+}
+
+function buildSlime(body: string, accent: string): Rig {
   const b = new RigBuilder();
   const skin = rigMaterial(body);
   const dark = new THREE.Color(body).multiplyScalar(0.55).getStyle();

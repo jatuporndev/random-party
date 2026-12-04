@@ -5,13 +5,15 @@ import { sampleClip } from '../src/rig/clip';
 import { RigController } from '../src/rig/controller';
 import { solveTwoBone } from '../src/rig/ik';
 import { CLIP_NAMES, type ClipName, type Vec3 } from '../src/rig/types';
-import { makeSpec } from '../src/rig/RigFigure';
+import { MONSTER_SHAPES, makeSpec, type RigKind } from '../src/rig/RigFigure';
+import { CLASS_ORDER, ITEMS } from '@rp/core';
+import { WEAPON_LOOK } from '../src/rig/gear';
 import { HUMAN_CLIPS } from '../src/rig/humanClips';
 
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 
 function warrior() {
-  return new RigController(makeSpec({ type: 'warrior', color: '#3fa7ff', variant: 0 }));
+  return new RigController(makeSpec({ type: 'hero', classId: 'warrior', color: '#3fa7ff', variant: 0, equipment: { weapon: 'bronzeSword', shield: 'woodenShield' } }));
 }
 
 describe('two-bone IK', () => {
@@ -127,5 +129,58 @@ describe('slime rig', () => {
   it('has the six monster clips', () => {
     const need: ClipName[] = ['idle', 'walk', 'attack', 'magic', 'hit', 'ko'];
     for (const n of need) expect(BLOB_CLIPS[n]).toBeDefined();
+  });
+});
+
+function budget(kind: RigKind) {
+  const c = new RigController(makeSpec(kind));
+  let tris = 0;
+  let meshes = 0;
+  c.rig.root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || c.rig.hulls.includes(m)) return;
+    meshes++;
+    tris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+  });
+  return { c, tris, meshes };
+}
+
+describe('every figure', () => {
+  const kinds: RigKind[] = [
+    ...CLASS_ORDER.map((classId): RigKind => ({ type: 'hero', classId, color: '#e0533d', variant: 1 })),
+    ...MONSTER_SHAPES.map((shape): RigKind => ({ type: 'monster', shape, body: '#7f8c8d', accent: '#ff7b00' })),
+  ];
+  for (const kind of kinds) {
+    it(`builds ${kind.type === 'hero' ? kind.classId : kind.shape} within budget and plays every clip`, () => {
+      const { c, tris, meshes } = budget(kind);
+      expect(tris).toBeLessThanOrEqual(6000);
+      expect(meshes).toBeLessThanOrEqual(30);
+      for (const name of CLIP_NAMES) {
+        void c.play(name, { loop: false });
+        for (let i = 0; i < 20; i++) c.update(1 / 20);
+        for (const o of Object.values(c.rig.joints)) expect(Number.isFinite(o.quaternion.x + o.quaternion.w + o.position.y)).toBe(true);
+      }
+    });
+  }
+
+  it('gives every weapon item its own look', () => {
+    for (const it of Object.values(ITEMS)) if (it.kind === 'weapon') expect(WEAPON_LOOK[it.id]).toBeDefined();
+  });
+
+  it('rebuilds the held weapon from equipment', () => {
+    const plain = budget({ type: 'hero', classId: 'warrior', color: '#e0533d', variant: 0, equipment: { weapon: 'bronzeSword' } }).c;
+    const red = budget({ type: 'hero', classId: 'warrior', color: '#e0533d', variant: 0, equipment: { weapon: 'emberSaber' } }).c;
+    const colors = (c: RigController) => {
+      const out = new Set<string>();
+      c.rig.joints.weaponR.traverse((o) => {
+        const m = o as THREE.Mesh;
+        const col = m.isMesh ? m.geometry.getAttribute('color') : null;
+        if (col) for (let i = 0; i < col.count; i += 7) out.add(`${col.getX(i).toFixed(2)},${col.getY(i).toFixed(2)}`);
+      });
+      return [...out].sort().join(';');
+    };
+    expect(colors(plain)).not.toEqual(colors(red));
+    const none = budget({ type: 'hero', classId: 'warrior', color: '#e0533d', variant: 0, equipment: {} }).c;
+    expect(none.rig.joints.weaponR).toBeUndefined();
   });
 });

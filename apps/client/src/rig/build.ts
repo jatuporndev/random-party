@@ -65,6 +65,8 @@ export interface Rig {
   mouth?: THREE.Object3D;
   brows: THREE.Object3D[];
   glow?: THREE.Object3D;
+  jaw?: THREE.Object3D;
+  jawOpen: number;
 }
 
 export class RigBuilder {
@@ -76,6 +78,8 @@ export class RigBuilder {
   brows: THREE.Object3D[] = [];
   mouth?: THREE.Object3D;
   glow?: THREE.Object3D;
+  jaw?: THREE.Object3D;
+  jawOpen = 0.5;
 
   joint(name: string, parent: THREE.Object3D, x = 0, y = 0, z = 0) {
     const g = new THREE.Group();
@@ -156,7 +160,7 @@ export class RigBuilder {
     this.merge();
     const rest = new Map<THREE.Object3D, THREE.Quaternion>();
     for (const j of Object.values(this.joints)) rest.set(j, j.quaternion.clone());
-    return { root: this.root, joints: this.joints, rest, hulls: this.hulls, geometries: this.geometries, eyes: this.eyes, mouth: this.mouth, brows: this.brows, glow: this.glow };
+    return { root: this.root, joints: this.joints, rest, hulls: this.hulls, geometries: this.geometries, eyes: this.eyes, mouth: this.mouth, brows: this.brows, glow: this.glow, jaw: this.jaw, jawOpen: this.jawOpen };
   }
 }
 

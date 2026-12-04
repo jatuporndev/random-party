@@ -317,7 +317,7 @@ function ResultCard({ p, rank, score }: { p: PlayerState; rank: number; score: n
         <PreviewCamera position={[0, 0.9, 2.4]} fov={32} />
         <group position={[0, -0.55, 0]}>
           <ShadowCatcher />
-          <HeroFigure classId={p.classId} color={p.color} variant={+p.id.slice(1) - 1} anim={{ kind: rank === 0 ? 'victory' : 'idle', t0: 0 }} />
+          <HeroFigure classId={p.classId} color={p.color} variant={+p.id.slice(1) - 1} equipment={p.equipment} anim={{ kind: rank === 0 ? 'victory' : 'idle', t0: 0 }} />
         </group>
       </PreviewView>
       <h3 style={{ color: p.color }}>{p.name}</h3>

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { CLASSES, CLASS_ORDER, MONSTERS, PLAYER_COLORS, SKILLS, type MonsterDef } from '@rp/core';
+import { CLASSES, CLASS_ORDER, ITEMS, MONSTERS, PLAYER_COLORS, SKILLS, type Equipment, type ItemSlot, type MonsterDef } from '@rp/core';
 import { sfx } from '../audio';
 import { groundRamp } from '../render/materials';
 import { PreviewCamera, PreviewView } from '../render/Stage';
 import type { RigController } from '../rig/controller';
 import { RigFigure } from '../rig/RigFigure';
 import { CLIP_NAMES } from '../rig/types';
-import { HeroFigure, MonsterFigure, heroRig, monsterRig, type FigureAnim } from '../scene/Figures';
+import { startingEquipment } from '../rig/gear';
+import { heroRig, monsterRig, type FigureAnim } from '../scene/Figures';
+
+const GEAR = Object.values(ITEMS).filter((it) => it.kind === 'weapon' || it.kind === 'shield' || it.kind === 'armor');
 import { useStore } from '../store';
 import { StatBars } from './Menus';
 
@@ -85,13 +88,15 @@ export function Gallery() {
   const pick = (e: Entry) => {
     sfx.click();
     setSel(e);
+    setGear({});
     setAnim({ kind: 'idle', t0: 0 });
   };
   const m: MonsterDef | undefined = sel.kind === 'monster' ? MONSTERS[sel.id] : undefined;
   const c = sel.kind === 'hero' ? CLASSES[sel.id] : undefined;
   const boss = m?.category === 'boss';
   const rigRef = useRef<RigController>(null);
-  const rig = sel.kind === 'hero' ? heroRig(sel.id, PLAYER_COLORS[0]) : monsterRig(m!);
+  const [gear, setGear] = useState<Equipment>({});
+  const rig = sel.kind === 'hero' ? heroRig(sel.id, PLAYER_COLORS[0], 0, { ...startingEquipment(sel.id), ...gear }) : monsterRig(m!);
   return (
     <div className="gallery-screen">
       <header className="setup-head">
@@ -123,16 +128,19 @@ export function Gallery() {
               <meshToonMaterial color="#8fd16a" gradientMap={groundRamp} />
             </mesh>
             <group rotation={[0, (turn * Math.PI) / 4, 0]}>
-              {rig ? (
-                <RigFigure key={sel.id} ref={rigRef} kind={rig} anim={anim} scale={sel.kind === 'hero' ? 1.4 : m!.look.scale * 1.5} />
-              ) : sel.kind === 'hero' ? (
-                <HeroFigure classId={sel.id} color={PLAYER_COLORS[0]} anim={anim} scale={1.4} />
-              ) : (
-                <MonsterFigure monster={m!} anim={anim} facing={1} scale={boss ? 1 : 1.5} />
-              )}
+              <RigFigure key={sel.id} ref={rigRef} kind={rig} anim={anim} scale={sel.kind === 'hero' ? 1.4 : m!.look.scale * (boss ? 1 : 1.5)} />
             </group>
           </PreviewView>
           <div className="gallery-controls">
+            {sel.kind === 'hero' && (
+              <div className="row">
+                {GEAR.map((it) => (
+                  <button key={it.id} className={`chip ${(gear[it.kind as ItemSlot] ?? startingEquipment(sel.id)[it.kind as ItemSlot]) === it.id ? 'on' : ''}`} onClick={() => setGear((g) => ({ ...g, [it.kind]: it.id }))}>
+                    {it.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="row">
               {CLIP_NAMES.map((a) => (
                 <button key={a} className={`chip ${anim.kind === a ? 'on' : ''}`} onClick={() => setAnim({ kind: a, t0: performance.now() })}>

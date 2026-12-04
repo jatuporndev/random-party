@@ -527,7 +527,7 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
         </mesh>
       )}
       <group scale={p.skipTurns > 0 ? 0.75 : 1}>
-        <HeroFigure classId={p.classId} color={p.color} variant={index} anim={anim} scale={1.05} />
+        <HeroFigure classId={p.classId} color={p.color} variant={index} equipment={p.equipment} anim={anim} scale={1.05} />
       </group>
       {inBattle && active && (
         <Html position={[0, 1.7, 0]} center distanceFactor={14} zIndexRange={[10, 0]}>

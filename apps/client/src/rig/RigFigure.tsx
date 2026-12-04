@@ -2,19 +2,46 @@ import { useFrame } from '@react-three/fiber';
 import { forwardRef, useEffect, useImperativeHandle, useMemo } from 'react';
 import { timeline } from '../present/timeline';
 import { useMeshOutlines } from '../render/materials';
+import type { Equipment } from '@rp/core';
 import { BLOB_CLIPS, BLOB_REST, buildBlob } from './blob';
 import { RigController, type RigSpec } from './controller';
-import { HUMAN, buildHuman, warriorLook } from './human';
+import { FLYER_CLIPS, FLYER_REST, buildFlyer } from './flyer';
+import { applyGear, gearKey, startingEquipment } from './gear';
+import { HUMAN, buildHuman, heroLook, monsterLook } from './human';
 import { HUMAN_CLIPS, HUMAN_READY } from './humanClips';
+import { QUAD_CLIPS, QUAD_REST, buildQuad } from './quad';
 import type { FigureAnim } from './types';
 
-export type RigKind = { type: 'warrior'; color: string; variant: number } | { type: 'blob'; body: string; accent: string };
+export type RigKind =
+  | { type: 'hero'; classId: string; color: string; variant: number; equipment?: Equipment }
+  | { type: 'monster'; shape: string; body: string; accent: string };
+
+export const MONSTER_SHAPES = ['slime', 'wisp', 'chest', 'goblin', 'skeleton', 'mushroom', 'golem', 'boss-golem', 'wolf', 'bear', 'bat', 'bird'] as const;
+
+export function rigKey(kind: RigKind) {
+  return kind.type === 'hero' ? `h:${kind.classId}:${kind.color}:${kind.variant}:${gearKey(kind.equipment ?? startingEquipment(kind.classId))}` : `m:${kind.shape}:${kind.body}:${kind.accent}`;
+}
 
 export function makeSpec(kind: RigKind): RigSpec {
-  if (kind.type === 'warrior') {
-    return { rig: buildHuman(warriorLook(kind.color, kind.variant)), clips: HUMAN_CLIPS, rest: HUMAN_READY, squash: 'spine', limbs: HUMAN };
+  if (kind.type === 'hero') {
+    const look = applyGear(heroLook(kind.classId, kind.color, kind.variant), kind.equipment ?? startingEquipment(kind.classId));
+    return { rig: buildHuman(look), clips: HUMAN_CLIPS, rest: HUMAN_READY, squash: 'spine', limbs: HUMAN };
   }
-  return { rig: buildBlob(kind.body, kind.accent), clips: BLOB_CLIPS, rest: BLOB_REST, squash: 'body' };
+  const { shape, body, accent } = kind;
+  switch (shape) {
+    case 'wolf':
+    case 'bear':
+      return { rig: buildQuad(shape, body, accent), clips: QUAD_CLIPS, rest: QUAD_REST, squash: 'torso' };
+    case 'bat':
+    case 'bird':
+      return { rig: buildFlyer(shape, body, accent), clips: FLYER_CLIPS, rest: FLYER_REST, squash: 'torso' };
+    case 'slime':
+    case 'wisp':
+    case 'chest':
+      return { rig: buildBlob(body, accent, shape), clips: BLOB_CLIPS, rest: BLOB_REST, squash: 'body' };
+    default:
+      return { rig: buildHuman(monsterLook(shape, body, accent)), clips: HUMAN_CLIPS, rest: HUMAN_READY, squash: 'spine', limbs: HUMAN };
+  }
 }
 
 const HIT_STOP: Partial<Record<string, number>> = { strike: 150, skill: 120, counter: 120 };
@@ -23,7 +50,7 @@ export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: Figur
   { kind, anim, scale = 1, hitStop = true },
   ref,
 ) {
-  const key = kind.type === 'warrior' ? `w:${kind.color}:${kind.variant}` : `b:${kind.body}:${kind.accent}`;
+  const key = rigKey(kind);
   const ctl = useMemo(() => new RigController(makeSpec(kind)), [key]);
   useImperativeHandle(ref, () => ctl, [ctl]);
   const outlines = useMeshOutlines();

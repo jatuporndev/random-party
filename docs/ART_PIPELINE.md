@@ -115,13 +115,15 @@ The main pipeline is now a rig written in code, based on the ideas in `pptr/js/a
   - `humanClips.ts` and the clips in `blob.ts` hold the keyframed moves.
   - `ik.ts` is the two-bone IK for arms and legs, plus weapon aiming.
   - `controller.ts` plays the clips: crossfades, events, springs for the cape and plume, and blinking.
-- **Interface:** every figure is driven through `FigureHandle` (`play`, `until`, `socket`, `setTimeScale`). A CC0 GLB character can replace a code rig behind the same interface without touching the battle or board code.
+- **Interface:** every figure is driven through `FigureHandle` (`play`, `until`, `socket`, `setTimeScale`).
 - **Budget:** at most 6,000 triangles and 26 meshes per character, enforced by `apps/client/test/rig.test.ts`.
-- **Done so far:**
-  - **Warrior:** 16 clips.
-  - **Slime family:** Jellop, Magmallow and Goldhopper, 12 clips.
-  - **Everything else:** still uses the Phase 1 stand-ins until the owner approves the sample.
-- **Fallback:** if the owner scores the sample below 6/10 after two rounds of fixes, switch to CC0 GLB packs (KayKit, Quaternius) behind `FigureHandle`.
+- **Owner rule (2026-12-04):** no external model files of any kind. Every character, monster and prop is built in code, like pptr's forge.js. The CC0 GLB fallback is cancelled.
+- **Rigs (Phase 1b, all 23 figures):**
+  - **Human rig (`human.ts`):** the 6 classes plus goblins, skeleton, Fungal Sage, Ironshell and Cragmaw. Each is a look (hat, face, weapon, off-hand, robe, armour, bulk) on the same 20 joints and 16 clips.
+  - **Quadruped (`quad.ts`):** wolf and bear, with a jaw.
+  - **Flyer (`flyer.ts`):** bat and bird, with two-part flapping wings.
+  - **Blob (`blob.ts`):** slime, wisp and the mimic chest, whose lid is its jaw.
+- **Equipment shows on the body (`gear.ts`):** every weapon, shield and armour item maps to a shape and colours, so equipping Ember Saber puts a red sword in the hand, Tower Shield on the arm, and Plate Armor on the chest. Accessories show as a glowing charm. The figure rebuilds when the equipment changes.
 
 The paid steps below (image model, Tripo) are optional. Use them only if a later phase wants more detail than the code rig can give.
 
