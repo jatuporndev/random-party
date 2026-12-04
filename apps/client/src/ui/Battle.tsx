@@ -1,10 +1,11 @@
 import { PerspectiveCamera } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   BATTLE_RULES,
   ITEMS,
+  MAPS,
   MONSTERS,
   SKILLS,
   STATUS_LABEL,
@@ -17,10 +18,16 @@ import {
   type Combatant,
   type DefenseCommand,
   type OffenseCommand,
+  type Region,
 } from '@rp/core';
 import { sfx } from '../audio';
 import { StageLights } from '../render/Lighting';
-import { groundRamp } from '../render/materials';
+import { Arena, ARENA } from '../fx/Arena';
+import { camFx } from '../fx/bus';
+import { choreograph, type Slot } from '../fx/choreo';
+import { FxStage } from '../fx/FxStage';
+import { timeline } from '../present/timeline';
+import type { RigController } from '../rig/controller';
 import { IMPACT_AT } from '../rig/types';
 import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
 import { useStore } from '../store';
@@ -59,8 +66,8 @@ export function BattleOverlay() {
       <BattleHeader battle={battle} />
       <Fighter c={battle.a} side="a" battle={battle} />
       <Fighter c={battle.b} side="b" battle={battle} />
-      <FxLayer />
       {pres.reveal && <Reveal battle={battle} />}
+      {pres.flip && <CardFlip flip={pres.flip} />}
       {pres.battleResult && (
         <div className={`battle-result ${pres.battleResult.good ? 'good' : 'bad'}`}>
           <h2>{pres.battleResult.good ? 'VICTORY!' : `${pres.battleResult.winnerName} wins!`}</h2>
@@ -108,12 +115,6 @@ function animFor(side: 'a' | 'b', battle: BattleState, fxs: ReturnType<typeof us
   return { kind: r.defense === 'defend' || r.defense === 'magicDefend' ? r.defense : 'dodge', t0: r.defense === 'defend' || r.defense === 'magicDefend' ? now : impact - 150, pre: r.defense };
 }
 
-const BACKDROP: Record<BattleState['kind'], [string, string, string]> = {
-  monster: ['#ffe8b0', '#ff9d6c', '#6b3fa0'],
-  boss: ['#ffb36b', '#b3261e', '#1d0b1f'],
-  pvp: ['#d0f0ff', '#6bb7ff', '#2a1b6d'],
-};
-
 const backdropVertex = `
 varying vec2 vUv;
 void main() {
@@ -122,39 +123,34 @@ void main() {
 }`;
 
 const backdropFragment = `
-uniform vec3 inner;
+uniform vec3 top;
 uniform vec3 middle;
-uniform vec3 outer;
-uniform float aspect;
+uniform vec3 horizon;
 varying vec2 vUv;
 void main() {
-  vec2 p = (vUv - vec2(0.5, 0.4)) * vec2(aspect, 1.0);
-  float d = length(p) / length(vec2(aspect * 0.5, 0.6));
-  vec3 c = mix(inner, middle, smoothstep(0.0, 0.45, d));
-  c = mix(c, outer, smoothstep(0.45, 1.0, d));
+  float y = vUv.y;
+  vec3 c = mix(horizon, middle, smoothstep(0.35, 0.7, y));
+  c = mix(c, top, smoothstep(0.7, 1.0, y));
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
-function Backdrop({ kind }: { kind: BattleState['kind'] }) {
-  const size = useThree((s) => s.size);
+function Backdrop({ sky, fog }: { sky: [string, string, string]; fog: string }) {
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: backdropVertex,
         fragmentShader: backdropFragment,
-        uniforms: { inner: { value: new THREE.Color() }, middle: { value: new THREE.Color() }, outer: { value: new THREE.Color() }, aspect: { value: 1 } },
+        uniforms: { top: { value: new THREE.Color() }, middle: { value: new THREE.Color() }, horizon: { value: new THREE.Color() } },
         depthWrite: false,
         depthTest: false,
       }),
     [],
   );
-  const [inner, middle, outer] = BACKDROP[kind];
-  material.uniforms.inner.value.set(inner);
-  material.uniforms.middle.value.set(middle);
-  material.uniforms.outer.value.set(outer);
-  material.uniforms.aspect.value = size.width / Math.max(1, size.height);
+  material.uniforms.top.value.set(sky[2]);
+  material.uniforms.middle.value.set(sky[1]);
+  material.uniforms.horizon.value.set(fog);
   return (
     <mesh material={material} renderOrder={-1000} frustumCulled={false}>
       <planeGeometry args={[2, 2]} />
@@ -164,54 +160,135 @@ function Backdrop({ kind }: { kind: BattleState['kind'] }) {
 
 const STAGE_TOP = 0.08;
 const STAGE_BOTTOM = 0.26;
+const BASE_POS = new THREE.Vector3(0, 2.2, 6.6);
+const _look = new THREE.Vector3();
 
 function BattleCamera() {
   const ref = useRef<THREE.PerspectiveCamera>(null!);
   const size = useThree((s) => s.size);
+  const cur = useRef({ focus: 0, zoom: 0, intro: 1 });
   useLayoutEffect(() => {
     const c = ref.current;
     const band = size.height * (1 - STAGE_TOP - STAGE_BOTTOM);
     c.aspect = size.width / band;
     c.setViewOffset(size.width, band, 0, -size.height * STAGE_TOP, size.width, size.height);
-    c.lookAt(0, 0.75, 0);
     c.updateProjectionMatrix();
   }, [size]);
-  return <PerspectiveCamera ref={ref} makeDefault manual position={[0, 2.1, 6.4]} fov={34} near={0.5} far={60} />;
+  useFrame(({ clock }, delta) => {
+    const c = ref.current;
+    const dt = Math.min(delta, 0.05);
+    const k = 1 - Math.exp(-dt * 5);
+    const s = cur.current;
+    s.focus += (camFx.focus - s.focus) * k;
+    s.zoom += (camFx.zoom - s.zoom) * k;
+    s.intro = Math.max(0, s.intro - dt * 1.1);
+    const intro = s.intro * s.intro;
+    const reduce = useStore.getState().settings.reduceMotion;
+    const tr = reduce ? 0 : camFx.trauma * camFx.trauma;
+    camFx.trauma = Math.max(0, camFx.trauma - dt * 2.5);
+    const t = clock.elapsedTime * 38;
+    c.position.set(BASE_POS.x + s.focus * 0.8 + Math.sin(t) * tr * 0.18, BASE_POS.y - s.zoom * 0.35 + intro * 1.6 + Math.sin(t * 1.3 + 1) * tr * 0.14, BASE_POS.z - s.zoom * 1.6 + intro * 3);
+    c.lookAt(_look.set(s.focus * 0.6, 0.8 - s.zoom * 0.05, 0));
+    c.rotateZ(Math.sin(t * 0.7 + 2) * tr * 0.03);
+  });
+  return <PerspectiveCamera ref={ref} makeDefault manual position={BASE_POS.toArray()} fov={34} near={0.3} far={80} />;
+}
+
+function bboxOf(ctl: RigController | null, fallback: THREE.Vector3) {
+  const box = new THREE.Box3();
+  if (!ctl) return box.setFromCenterAndSize(fallback.clone().setY(0.6), new THREE.Vector3(0.8, 1.2, 0.8));
+  ctl.rig.root.updateMatrixWorld(true);
+  box.setFromObject(ctl.rig.root);
+  return box;
+}
+
+function makeSlot(ctl: () => RigController | null, home: THREE.Vector3): Slot {
+  return {
+    center: () => {
+      const b = bboxOf(ctl(), home);
+      return b.getCenter(new THREE.Vector3()).setY(Math.min(1.1, b.min.y + (b.max.y - b.min.y) * 0.55));
+    },
+    top: () => {
+      const b = bboxOf(ctl(), home);
+      return b.getCenter(new THREE.Vector3()).setY(b.max.y + 0.15);
+    },
+    hand: () => {
+      const c = ctl();
+      if (!c) return home.clone().setY(0.8);
+      const j = c.rig.joints.handL ?? c.rig.glow ?? c.rig.joints.head ?? c.rig.root;
+      return j.getWorldPosition(new THREE.Vector3());
+    },
+    feet: () => {
+      const c = ctl();
+      return c ? c.rig.joints.body.getWorldPosition(new THREE.Vector3()).setY(0.05) : home.clone();
+    },
+  };
+}
+
+const HOME = { a: new THREE.Vector3(-1.35, 0, 0), b: new THREE.Vector3(1.35, 0, 0) };
+
+function Entrant({ side, children }: { side: 'a' | 'b'; children: React.ReactNode }) {
+  const ref = useRef<THREE.Group>(null!);
+  const t = useRef(0);
+  const dir = side === 'a' ? -1 : 1;
+  useFrame((_, delta) => {
+    t.current = Math.min(1, t.current + (Math.min(delta, 0.05) * timeline.rate) / 0.85);
+    const k = 1 - Math.pow(1 - t.current, 3);
+    ref.current.position.set(HOME[side].x + dir * 3.2 * (1 - k), 0, 0);
+  });
+  return (
+    <group ref={ref} position={[HOME[side].x + dir * 3.2, 0, 0]} rotation={[0, side === 'a' ? 0.9 : -0.9, 0]}>
+      {children}
+    </group>
+  );
 }
 
 export function BattleScene({ battle }: { battle: BattleState }) {
   const fx = useStore((s) => s.pres.fx);
   const result = useStore((s) => !!s.pres.battleResult);
   const shown = useStore((s) => s.shown)!;
-  const animA = useMemo(() => animFor('a', battle, fx, result), [fx, result, battle.a.hp, battle.history.length]);
-  const animB = useMemo(() => animFor('b', battle, fx, result), [fx, result, battle.b.hp, battle.history.length]);
-  const figure = (c: Combatant, anim: FigureAnim, facing: number) => {
+  const [entered, setEntered] = useState(false);
+  useEffect(() => {
+    camFx.focus = 0;
+    camFx.zoom = 0;
+    camFx.trauma = 0;
+    void timeline.wait(850).then(() => setEntered(true));
+  }, [battle.id]);
+  const animA = useMemo(() => (entered ? animFor('a', battle, fx, result) : { kind: 'walk' as const, t0: 0 }), [entered, fx, result, battle.a.hp, battle.history.length]);
+  const animB = useMemo(() => (entered ? animFor('b', battle, fx, result) : { kind: 'walk' as const, t0: 0 }), [entered, fx, result, battle.b.hp, battle.history.length]);
+  const refs = useRef<Record<'a' | 'b', RigController | null>>({ a: null, b: null });
+  const slots = useMemo(() => ({ a: makeSlot(() => refs.current.a, HOME.a), b: makeSlot(() => refs.current.b, HOME.b) }), []);
+  const fxId = fx[0]?.id;
+  useEffect(() => {
+    if (fxId === undefined) return;
+    const r = battle.history.at(-1);
+    if (!r) return;
+    let live = true;
+    choreograph(r, battle, slots, () => live, useStore.getState().settings.reduceMotion);
+    return () => {
+      live = false;
+    };
+  }, [fxId]);
+  const region: Region = battle.kind === 'boss' ? 'volcano' : (MAPS[shown.settings.mapId]?.spaces[battle.spaceId]?.region ?? 'grassland');
+  const cfg = ARENA[region];
+  const figure = (side: 'a' | 'b', c: Combatant, anim: FigureAnim) => {
+    const ref = (x: RigController | null) => (refs.current[side] = x);
     if (c.kind === 'player') {
       const p = playerById(shown, c.id)!;
-      return <HeroFigure classId={p.classId} color={p.color} variant={shown.players.indexOf(p)} equipment={p.equipment} anim={anim} facing={facing} scale={1.3} />;
+      return <HeroFigure ref={ref} classId={p.classId} color={p.color} variant={shown.players.indexOf(p)} equipment={p.equipment} anim={anim} scale={1.3} />;
     }
     const m = MONSTERS[c.id];
-    return <MonsterFigure monster={m} anim={anim} facing={facing} scale={m.category === 'boss' ? 1.15 : 1.5} />;
+    return <MonsterFigure ref={ref} monster={m} anim={anim} scale={m.category === 'boss' ? 1.15 : 1.5} />;
   };
   return (
     <group>
-      <BattleCamera />
-      <Backdrop kind={battle.kind} />
+      <BattleCamera key={battle.id} />
+      <Backdrop sky={cfg.sky} fog={cfg.fog} />
       <StageLights half={4} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <circleGeometry args={[3.0, 48]} />
-        <meshToonMaterial color={battle.kind === 'boss' ? '#5d2e2e' : '#7fbf6a'} gradientMap={groundRamp} />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[2.85, 3.0, 48]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
-      </mesh>
-      <group position={[-1.35, 0, 0]} rotation={[0, 0.9, 0]}>
-        {figure(battle.a, animA, 1)}
-      </group>
-      <group position={[1.35, 0, 0]} rotation={[0, -0.9, 0]}>
-        {figure(battle.b, animB, -1)}
-      </group>
+      <Arena region={region} seed={battle.spaceId} />
+      <Entrant side="a">{figure('a', battle.a, animA)}</Entrant>
+      <Entrant side="b">{figure('b', battle.b, animB)}</Entrant>
+      <FxStage />
     </group>
   );
 }
@@ -247,20 +324,21 @@ function Fighter({ c, side, battle }: { c: Combatant; side: 'a' | 'b'; battle: B
   );
 }
 
-function FxLayer() {
-  const fx = useStore((s) => s.pres.fx);
-  const battle = useShownBattle();
-  const last = fx.length ? battle?.history.at(-1) : undefined;
-  const delay = last ? IMPACT_AT[last.offense] : 0;
+function CardFlip({ flip }: { flip: { first: 'a' | 'b'; picked: number; name: string } }) {
   return (
-    <div className="fx-layer">
-      {fx.map((f, i) => (
-        <div key={f.id} className={`fx fx-${f.kind} side-${f.side}`} style={{ animationDelay: `${delay + i * 0.15}s` }}>
-          {f.text && <div className="fx-text">{f.text}</div>}
-          {f.amount !== undefined && <div className="fx-num">{f.kind === 'heal' ? '+' : '-'}{f.amount}</div>}
-        </div>
-      ))}
-      {fx.some((f) => f.kind === 'hit' || f.kind === 'counter' || f.kind === 'magic') && <div key={fx[0]?.id} className="screen-flash" style={{ animationDelay: `${delay}s` }} />}
+    <div className="card-flip">
+      {[0, 1].map((i) => {
+        const win = i === flip.picked ? flip.first === 'a' : flip.first !== 'a';
+        return (
+          <div key={i} className={`flip-card ${i === flip.picked ? 'picked' : ''}`} style={{ animationDelay: `${i === flip.picked ? 0.05 : 0.35}s` }}>
+            <div className="flip-face back" />
+            <div className={`flip-face front ${win ? 'first' : 'second'}`}>
+              <b>{win ? 'FIRST' : 'SECOND'}</b>
+            </div>
+          </div>
+        );
+      })}
+      <h2 className="flip-title">{flip.name} goes first!</h2>
     </div>
   );
 }
@@ -343,7 +421,7 @@ function BattleControls({ battle }: { battle: BattleState }) {
         <div className="cards">
           {[0, 1].map((i) => (
             <button key={i} className="init-card" onClick={() => (sfx.card(), dispatch(player.id, { type: 'PICK_CARD', index: i }))}>
-              <span>?</span>
+              <span className="init-emblem">✦</span>
               <kbd>{i + 1}</kbd>
             </button>
           ))}

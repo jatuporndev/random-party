@@ -3,6 +3,13 @@ type Listener = (payload?: unknown) => void;
 
 export class Timeline {
   speed = 1;
+  boost = 1;
+  held = false;
+
+  get rate() {
+    return this.speed * this.boost * (this.held ? 4 : 1);
+  }
+
   private skipping = false;
   private generation = 0;
   private frozenFor = 0;
@@ -43,7 +50,7 @@ export class Timeline {
       scaled += used * this.slowScale;
     }
     scaled += rest;
-    const d = scaled * this.speed;
+    const d = scaled * this.rate;
     if (d <= 0) return;
     this.elapsed += d;
     for (const w of [...this.waiters]) {
@@ -111,6 +118,11 @@ export class Timeline {
   }
 
   endSkip() {
+    this.skipping = false;
+  }
+
+  skipBeat() {
+    this.skip();
     this.skipping = false;
   }
 

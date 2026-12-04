@@ -9,6 +9,8 @@ export interface Settings {
   sfx: number;
   speed: number;
   quality: QualityTier;
+  reduceMotion?: boolean;
+  aiBattles?: 'full' | 'short' | 'skip';
 }
 
 export interface Banner {
@@ -37,9 +39,10 @@ export interface BattleFx {
 export interface Presentation {
   battle?: BattleState;
   battleResult?: { winnerName: string; text: string; good: boolean };
-  dice?: { value: number | null; rolling: boolean };
+  dice?: { value: number | null; rolling: boolean; t0?: number };
   fx: BattleFx[];
   reveal?: { offense: string; defense: string; attacker: 'a' | 'b' };
+  flip?: { first: 'a' | 'b'; picked: number; name: string };
 }
 
 interface Store {

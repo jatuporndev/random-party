@@ -84,7 +84,7 @@ describe('warrior rig', () => {
       tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
     });
     expect(tris).toBeLessThanOrEqual(6000);
-    expect(meshes).toBeLessThanOrEqual(26);
+    expect(meshes).toBeLessThanOrEqual(6);
   });
 
   it('plants the feet on their targets', () => {
@@ -154,7 +154,7 @@ describe('every figure', () => {
     it(`builds ${kind.type === 'hero' ? kind.classId : kind.shape} within budget and plays every clip`, () => {
       const { c, tris, meshes } = budget(kind);
       expect(tris).toBeLessThanOrEqual(6000);
-      expect(meshes).toBeLessThanOrEqual(30);
+      expect(meshes).toBeLessThanOrEqual(6);
       for (const name of CLIP_NAMES) {
         void c.play(name, { loop: false });
         for (let i = 0; i < 20; i++) c.update(1 / 20);
@@ -172,10 +172,17 @@ describe('every figure', () => {
     const red = budget({ type: 'hero', classId: 'warrior', color: '#e0533d', variant: 0, equipment: { weapon: 'emberSaber' } }).c;
     const colors = (c: RigController) => {
       const out = new Set<string>();
+      const held = new Set<number>();
       c.rig.joints.weaponR.traverse((o) => {
+        const i = c.rig.bones.indexOf(o);
+        if (i >= 0) held.add(i);
+      });
+      c.rig.root.traverse((o) => {
         const m = o as THREE.Mesh;
-        const col = m.isMesh ? m.geometry.getAttribute('color') : null;
-        if (col) for (let i = 0; i < col.count; i += 7) out.add(`${col.getX(i).toFixed(2)},${col.getY(i).toFixed(2)}`);
+        if (!m.isMesh || c.rig.hulls.includes(m)) return;
+        const col = m.geometry.getAttribute('color');
+        const bone = m.geometry.getAttribute('skinIndex');
+        for (let i = 0; i < col.count; i++) if (held.has(bone.getX(i))) out.add(`${col.getX(i).toFixed(2)},${col.getY(i).toFixed(2)}`);
       });
       return [...out].sort().join(';');
     };

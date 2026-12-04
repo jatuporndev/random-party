@@ -31,7 +31,6 @@ export function Hud() {
       <TopBar shown={shown} />
       <PlayerCards shown={shown} />
       <Banners />
-      <Dice />
       <ActionPanel shown={shown} />
       <LogPanel shown={shown} />
       {modal && (
@@ -153,30 +152,6 @@ function Banners() {
           {b.text && <span>{b.text}</span>}
         </div>
       ))}
-    </div>
-  );
-}
-
-const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-
-function Dice() {
-  const dice = useStore((s) => s.pres.dice);
-  const [face, setFace] = useState(1);
-  useEffect(() => {
-    if (!dice?.rolling) return;
-    const t = setInterval(() => setFace(1 + Math.floor(Math.random() * 6)), 70);
-    return () => clearInterval(t);
-  }, [dice?.rolling]);
-  if (!dice) return null;
-  const v = dice.rolling ? face : dice.value ?? 1;
-  return (
-    <div className={`dice-wrap ${dice.rolling ? 'rolling' : 'landed'}`}>
-      <div className="die">
-        {Array.from({ length: 9 }, (_, i) => (
-          <span key={i} className={PIPS[v].includes(i) ? 'pip' : ''} />
-        ))}
-      </div>
-      {!dice.rolling && <div className="dice-label">{v} {v === 1 ? 'step' : 'steps'}</div>}
     </div>
   );
 }

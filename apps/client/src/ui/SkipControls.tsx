@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react';
+import { isPresenting, skipBeat } from '../host/localHost';
+import { timeline } from '../present/timeline';
+import { useStore } from '../store';
+
+export function SkipControls() {
+  const busy = useStore((s) => s.busy);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target?.closest?.('input, textarea, select')) return;
+      if ((e.key === ' ' || e.key === 'Enter') && isPresenting()) {
+        e.preventDefault();
+        skipBeat();
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        timeline.held = true;
+        setHeld(true);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === 'f' || e.key === 'F') {
+        timeline.held = false;
+        setHeld(false);
+      }
+    };
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    return () => {
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      timeline.held = false;
+    };
+  }, []);
+  if (!busy) return null;
+  const hold = (on: boolean) => {
+    timeline.held = on;
+    setHeld(on);
+  };
+  return (
+    <div className="skip-controls">
+      <button className="btn sm" onClick={() => skipBeat()} title="Space / Enter">
+        Skip ⏭
+      </button>
+      <button className={`btn sm ${held ? 'on' : ''}`} onPointerDown={() => hold(true)} onPointerUp={() => hold(false)} onPointerLeave={() => hold(false)} title="Hold F">
+        ⏩ 4×
+      </button>
+    </div>
+  );
+}

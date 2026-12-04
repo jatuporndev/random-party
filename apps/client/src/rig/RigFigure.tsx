@@ -46,8 +46,8 @@ export function makeSpec(kind: RigKind): RigSpec {
 
 const HIT_STOP: Partial<Record<string, number>> = { strike: 150, skill: 120, counter: 120 };
 
-export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: FigureAnim; scale?: number; hitStop?: boolean }>(function RigFigure(
-  { kind, anim, scale = 1, hitStop = true },
+export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: FigureAnim; scale?: number; hitStop?: boolean; shadows?: boolean }>(function RigFigure(
+  { kind, anim, scale = 1, hitStop = true, shadows = true },
   ref,
 ) {
   const key = rigKey(kind);
@@ -62,6 +62,13 @@ export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: Figur
   useEffect(() => () => ctl.rig.geometries.forEach((g) => g.dispose()), [ctl]);
 
   useEffect(() => {
+    if (shadows) return;
+    ctl.rig.root.traverse((o) => {
+      o.castShadow = false;
+    });
+  }, [ctl, shadows]);
+
+  useEffect(() => {
     ctl.onEvent = (event, clip) => {
       if (hitStop && event === 'impact') timeline.freeze(HIT_STOP[clip] ?? 100);
     };
@@ -72,7 +79,7 @@ export const RigFigure = forwardRef<RigController, { kind: RigKind; anim?: Figur
   }, [ctl, anim?.kind, anim?.t0, anim?.pre]);
 
   useFrame((_, delta) => {
-    ctl.update(Math.min(delta, 0.1) * timeline.scale);
+    ctl.update(Math.min(delta, 0.1) * timeline.scale * timeline.rate);
   });
 
   return (

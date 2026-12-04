@@ -12,14 +12,31 @@ import { effectiveTier, lowerTier, useQuality } from './quality';
 
 export const VIEW_INDEX = 2;
 
+function sceneCounts(scene: THREE.Scene) {
+  let meshes = 0;
+  let casters = 0;
+  scene.traverseVisible((o) => {
+    if ((o as THREE.Mesh).isMesh) {
+      meshes++;
+      if (o.castShadow) casters++;
+    }
+  });
+  return { meshes, casters };
+}
+
 function MainPass({ composer }: { composer: boolean }) {
   useFrame(({ gl, size }) => {
+    gl.info.autoReset = false;
+    gl.info.reset();
     gl.setScissorTest(false);
     gl.setViewport(0, 0, size.width, size.height);
   }, 0);
   useFrame(({ gl, scene, camera }) => {
     if (!composer) gl.render(scene, camera);
   }, 1);
+  useFrame(({ gl, scene }) => {
+    (window as unknown as { __rpInfo: () => object }).__rpInfo = () => ({ ...sceneCounts(scene), calls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures });
+  }, 100);
   return null;
 }
 

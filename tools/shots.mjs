@@ -67,7 +67,7 @@ for (let i = 0; i < 300 && taken.size < 12; i++) {
   await page.waitForTimeout(350);
   if (await has('.battle-overlay')) {
     if (await has('.reveal')) await shot('09-battle-reveal');
-    if (await has('.fx-num')) await shot('10-battle-hit');
+    if (await has('.fx3d')) await shot('10-battle-hit');
     if (await has('.battle-result')) await shot('11-battle-result');
     const card = page.locator('.init-card').first();
     if (await card.count()) {
@@ -87,7 +87,7 @@ for (let i = 0; i < 300 && taken.size < 12; i++) {
     await page.getByText('Leave town').click({ timeout: 3000 }).catch(() => undefined);
     continue;
   }
-  if (await has('.dice-wrap.landed')) await shot('05-dice');
+  if (await has('.dice-steps')) await shot('05-dice');
   if (await page.getByText('Roll Dice').count()) {
     await page.keyboard.press('Space');
     continue;

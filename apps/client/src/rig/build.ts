@@ -67,6 +67,7 @@ export interface Rig {
   glow?: THREE.Object3D;
   jaw?: THREE.Object3D;
   jawOpen: number;
+  bones: THREE.Object3D[];
 }
 
 export class RigBuilder {
@@ -80,6 +81,7 @@ export class RigBuilder {
   glow?: THREE.Object3D;
   jaw?: THREE.Object3D;
   jawOpen = 0.5;
+  bones: THREE.Object3D[] = [];
 
   joint(name: string, parent: THREE.Object3D, x = 0, y = 0, z = 0) {
     const g = new THREE.Group();
@@ -106,61 +108,85 @@ export class RigBuilder {
     return mesh;
   }
 
-  private merge() {
-    const groups = new Map<string, { parent: THREE.Object3D; mat: THREE.Material; shadow: boolean; meshes: THREE.Mesh[] }>();
+  private merge(flatten = false) {
+    this.root.updateMatrixWorld(true);
+    const rootInv = this.root.matrixWorld.clone().invert();
+    const bones: THREE.Object3D[] = [this.root];
+    if (!flatten) this.root.traverse((o) => o !== this.root && !(o as THREE.Mesh).isMesh && bones.push(o));
+    this.bones = bones;
+    const groups = new Map<string, { mat: THREE.Material; shadow: boolean; meshes: THREE.Mesh[] }>();
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
       const desc = m.material as THREE.Material;
       const kind = desc.userData.kind as MatKind;
-      const key = `${m.parent!.uuid}:${kind}:${desc.side}:${m.userData.shadow}`;
-      const g = groups.get(key) ?? { parent: m.parent!, mat: sharedMaterial(kind, desc.side), shadow: m.userData.shadow, meshes: [] as THREE.Mesh[] };
+      const key = `${kind}:${desc.side}:${m.userData.shadow}`;
+      const g = groups.get(key) ?? { mat: sharedMaterial(kind, desc.side), shadow: m.userData.shadow, meshes: [] as THREE.Mesh[] };
       g.meshes.push(m);
       groups.set(key, g);
     });
-    for (const { parent, mat, shadow, meshes } of groups.values()) {
+    const skeleton = flatten ? null : new THREE.Skeleton(bones as THREE.Bone[]);
+    for (const { mat, shadow, meshes } of groups.values()) {
       const parts = meshes.map((m) => {
-        m.updateMatrix();
-        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+        const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(rootInv.clone().multiply(m.matrixWorld));
         for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
         const c = (m.material as THREE.Material).userData.color as THREE.Color;
         const n = g.attributes.position.count;
         const colors = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
         g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        if (skeleton) {
+          const bone = Math.max(0, bones.indexOf(m.parent!));
+          const idx = new Uint16Array(n * 4);
+          const w = new Float32Array(n * 4);
+          for (let i = 0; i < n; i++) {
+            idx[i * 4] = bone;
+            w[i * 4] = 1;
+          }
+          g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+          g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
+        }
         return g;
       });
       const merged = mergeVertices(mergeGeometries(parts)!);
       parts.forEach((g) => g.dispose());
       meshes.forEach((m) => {
         m.geometry.dispose();
-        parent.remove(m);
+        m.parent!.remove(m);
       });
-      const mesh = new THREE.Mesh(merged, mat);
       const opaque = !mat.transparent;
+      const make = (g: THREE.BufferGeometry, material: THREE.Material) => {
+        const mesh = skeleton ? new THREE.SkinnedMesh(g, material) : new THREE.Mesh(g, material);
+        this.root.add(mesh);
+        if (skeleton) {
+          mesh.updateMatrixWorld(true);
+          (mesh as THREE.SkinnedMesh).bind(skeleton, mesh.matrixWorld);
+          mesh.frustumCulled = false;
+        }
+        return mesh;
+      };
+      const mesh = make(merged, mat);
       mesh.castShadow = shadow && opaque;
       mesh.receiveShadow = opaque;
-      parent.add(mesh);
       this.geometries.push(merged);
       if (opaque && !(mat instanceof THREE.MeshBasicMaterial)) {
         const hullGeo = merged.clone();
         const p = hullGeo.attributes.position;
         const n = hullGeo.attributes.normal;
         for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * 0.03, p.getY(i) + n.getY(i) * 0.03, p.getZ(i) + n.getZ(i) * 0.03);
-        const hull = new THREE.Mesh(hullGeo, hullMaterial);
+        const hull = make(hullGeo, hullMaterial);
         hull.visible = false;
-        parent.add(hull);
         this.hulls.push(hull);
         this.geometries.push(hullGeo);
       }
     }
   }
 
-  finish(): Rig {
-    this.merge();
+  finish(flatten = false): Rig {
+    this.merge(flatten);
     const rest = new Map<THREE.Object3D, THREE.Quaternion>();
     for (const j of Object.values(this.joints)) rest.set(j, j.quaternion.clone());
-    return { root: this.root, joints: this.joints, rest, hulls: this.hulls, geometries: this.geometries, eyes: this.eyes, mouth: this.mouth, brows: this.brows, glow: this.glow, jaw: this.jaw, jawOpen: this.jawOpen };
+    return { root: this.root, joints: this.joints, rest, hulls: this.hulls, geometries: this.geometries, eyes: this.eyes, mouth: this.mouth, brows: this.brows, glow: this.glow, jaw: this.jaw, jawOpen: this.jawOpen, bones: this.bones };
   }
 }
 

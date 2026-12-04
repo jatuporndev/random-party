@@ -238,6 +238,26 @@ export function SettingsPanel() {
           ))}
         </div>
       </label>
+      <label className="setting">
+        AI battles
+        <div className="seg">
+          {(['full', 'short', 'skip'] as const).map((m) => (
+            <button key={m} className={(settings.aiBattles ?? 'short') === m ? 'on' : ''} onClick={() => upd({ aiBattles: m })}>
+              {m === 'full' ? 'Full' : m === 'short' ? 'Fast' : 'Skip'}
+            </button>
+          ))}
+        </div>
+      </label>
+      <label className="setting">
+        Reduce motion
+        <div className="seg">
+          {[false, true].map((v) => (
+            <button key={String(v)} className={!!settings.reduceMotion === v ? 'on' : ''} onClick={() => upd({ reduceMotion: v })}>
+              {v ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </label>
       <button className="btn primary" onClick={() => set({ modal: null })}>
         Done
       </button>

@@ -44,6 +44,39 @@ function tone(freq: number, dur: number, type: OscillatorType = 'square', vol = 
   o.stop(t + dur + 0.05);
 }
 
+const vary = (f: number) => f * (0.94 + Math.random() * 0.12);
+
+function duck(db = -6, ms = 300) {
+  const c = ensure();
+  if (!musicGain) return;
+  const base = useStore.getState().settings.music * 0.22;
+  const t = c.currentTime;
+  musicGain.gain.cancelScheduledValues(t);
+  musicGain.gain.setValueAtTime(base * Math.pow(10, db / 20), t);
+  musicGain.gain.linearRampToValueAtTime(base, t + ms / 1000);
+}
+
+function band(dur: number, vol: number, freq: number, type: BiquadFilterType, delay = 0, q = 1) {
+  const c = ensure();
+  const t = c.currentTime + delay;
+  const buf = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = vary(1);
+  const f = c.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = c.createGain();
+  g.gain.value = vol;
+  src.connect(f);
+  f.connect(g);
+  g.connect(sfxGain!);
+  src.start(t);
+}
+
 function noise(dur: number, vol = 0.3, filterFreq = 1200, delay = 0) {
   const c = ensure();
   const t = c.currentTime + delay;
@@ -91,20 +124,66 @@ export const sfx = {
     tone(1200, 0.08, 'sine', 0.1, 1800);
   },
   first: () => [659, 784, 988].forEach((f, i) => tone(f, 0.12, 'square', 0.15, undefined, i * 0.06)),
-  swing: () => noise(0.12, 0.25, 3000),
+  swing: () => band(0.22, 0.35, vary(2200), 'bandpass', 0, 0.8),
   hit: () => {
-    noise(0.15, 0.45, 900);
-    tone(140, 0.2, 'square', 0.25, 60);
+    band(0.05, 0.7, vary(4200), 'highpass');
+    tone(vary(150), 0.18, 'sine', 0.5, 55);
+    band(0.25, 0.3, vary(800), 'lowpass', 0.03);
   },
   bigHit: () => {
-    noise(0.3, 0.6, 700);
-    tone(110, 0.35, 'sawtooth', 0.3, 40);
+    duck();
+    band(0.06, 0.9, vary(3600), 'highpass');
+    tone(vary(95), 0.4, 'sine', 0.7, 35);
+    tone(vary(190), 0.12, 'square', 0.2, 80);
+    band(0.5, 0.45, vary(600), 'lowpass', 0.04);
   },
   counter: () => {
-    tone(1500, 0.05, 'square', 0.2);
-    noise(0.25, 0.5, 1500, 0.05);
-    tone(90, 0.3, 'square', 0.3, 40, 0.05);
+    duck();
+    tone(vary(2400), 0.08, 'triangle', 0.3, 1800);
+    band(0.05, 0.8, vary(5000), 'highpass', 0.02);
+    tone(vary(110), 0.35, 'sine', 0.6, 40, 0.03);
+    band(0.4, 0.35, vary(900), 'lowpass', 0.05);
   },
+  block: () => {
+    tone(vary(880), 0.25, 'triangle', 0.25, 820);
+    tone(vary(1320), 0.2, 'sine', 0.12, 1250);
+    band(0.08, 0.4, vary(3000), 'bandpass', 0, 2);
+  },
+  element: (el: string) => {
+    switch (el) {
+      case 'fire':
+        band(0.6, 0.6, vary(500), 'lowpass');
+        band(0.4, 0.3, vary(1800), 'bandpass', 0.05);
+        tone(vary(80), 0.4, 'sine', 0.5, 40);
+        return;
+      case 'ice':
+        [1568, 2093, 2637, 3136].forEach((f, i) => tone(vary(f), 0.3, 'sine', 0.12, undefined, i * 0.035));
+        band(0.15, 0.5, vary(6000), 'highpass');
+        return;
+      case 'bolt':
+        for (let i = 0; i < 6; i++) band(0.04, 0.6, vary(3000 + i * 400), 'bandpass', i * 0.03, 3);
+        tone(vary(60), 0.3, 'sawtooth', 0.35, 30);
+        return;
+      case 'poison':
+        for (let i = 0; i < 5; i++) tone(vary(300 + i * 60), 0.1, 'sine', 0.18, 600, i * 0.06);
+        return;
+      case 'holy':
+        [784, 988, 1175, 1568].forEach((f, i) => tone(vary(f), 0.5, 'sine', 0.12, undefined, i * 0.05));
+        return;
+      case 'earth':
+        duck();
+        tone(vary(55), 0.6, 'sine', 0.8, 30);
+        band(0.7, 0.6, vary(300), 'lowpass');
+        return;
+      case 'sleep':
+        [659, 523, 440].forEach((f, i) => tone(vary(f), 0.3, 'triangle', 0.15, undefined, i * 0.12));
+        return;
+      default:
+        for (let i = 0; i < 5; i++) tone(vary(500 + i * 220), 0.22, 'sine', 0.1, 1500 + i * 120, i * 0.035);
+        band(0.35, 0.3, vary(4000), 'bandpass', 0.05);
+    }
+  },
+  launch: () => band(0.3, 0.3, vary(1400), 'bandpass', 0, 1.5),
   miss: () => tone(700, 0.15, 'sine', 0.12, 300),
   magic: () => {
     for (let i = 0; i < 6; i++) tone(600 + i * 180, 0.2, 'sine', 0.1, 1400 + i * 100, i * 0.04);

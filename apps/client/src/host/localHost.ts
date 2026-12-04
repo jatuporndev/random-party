@@ -13,6 +13,8 @@ import {
   type NewGameOptions,
 } from '@rp/core';
 import { playMusic, sfx } from '../audio';
+import { BOUNCES, DICE_MS } from '../board/dice';
+import { emitAt } from '../fx/bus';
 import { IMPACT_AT } from '../rig/types';
 import { startTimelineTicker, timeline } from '../present/timeline';
 import { useStore } from '../store';
@@ -25,9 +27,18 @@ function devSeed(): number | null {
   return v ? Number(v) >>> 0 : null;
 }
 const seedOr = (fallback: () => number) => devSeed() ?? fallback();
+let battleMode: 'full' | 'short' | 'skip' = 'full';
+let skipped: BattleState | null = null;
+
 function wait(ms: number) {
   timeline.speed = useStore.getState().settings.speed;
+  timeline.boost = battleMode === 'short' ? 3 : 1;
+  if (battleMode === 'skip') return Promise.resolve();
   return timeline.wait(ms);
+}
+
+function humanIn(s: GameState, b: { a: { kind: string; id: string }; b: { kind: string; id: string } }) {
+  return [b.a, b.b].some((c) => c.kind === 'player' && playerById(s, c.id)?.control === 'human');
 }
 let stopTicker: (() => void) | null = null;
 
@@ -156,6 +167,14 @@ export function skipPresentation() {
   if (presenting) timeline.skip();
 }
 
+export function skipBeat() {
+  if (presenting) timeline.skipBeat();
+}
+
+export function isPresenting() {
+  return presenting;
+}
+
 export function humanAwaiting(s: GameState) {
   return awaiting(s).filter((a) => playerById(s, a.playerId)?.control === 'human');
 }
@@ -181,12 +200,12 @@ async function present(e: GameEvent, final: GameState) {
       return;
     }
     case 'rolled': {
-      st.setPres({ dice: { value: null, rolling: true } });
+      st.setPres({ dice: { value: e.value, rolling: true, t0: performance.now() } });
       sfx.dice();
-      await wait(750);
-      st.setPres({ dice: { value: e.value, rolling: false } });
-      sfx.diceLand();
-      await wait(650);
+      for (let i = 1; i < BOUNCES.length; i++) void wait(BOUNCES[i] * DICE_MS).then(() => sfx.diceLand());
+      await wait(DICE_MS);
+      st.setPres({ dice: { value: e.value, rolling: false, t0: useStore.getState().pres.dice?.t0 } });
+      await wait(450);
       return;
     }
     case 'moved': {
@@ -204,6 +223,9 @@ async function present(e: GameEvent, final: GameState) {
       return;
     }
     case 'battleStart': {
+      battleMode = humanIn(final, e.battle) ? 'full' : (st.settings.aiBattles ?? 'short');
+      skipped = e.battle;
+      if (battleMode === 'skip') return;
       st.setPres({ battle: e.battle, battleResult: undefined, fx: [], reveal: undefined });
       playMusic(e.battle.kind === 'boss' ? 'boss' : 'battle');
       sfx.card();
@@ -217,11 +239,13 @@ async function present(e: GameEvent, final: GameState) {
         b.attacker = e.first;
         b.pickedCard = e.picked;
         b.phase = 'command';
-        st.setPres({ battle: b });
+        st.setPres({ battle: b, flip: { first: e.first, picked: e.picked, name: b[e.first].name } });
+        sfx.card();
+        await wait(450);
         sfx.first();
-        st.pushBanner({ title: `${b[e.first].name} goes FIRST!`, tone: 'battle' });
       }
       await wait(1100);
+      st.setPres({ flip: undefined });
       return;
     }
     case 'exchange': {
@@ -234,28 +258,20 @@ async function present(e: GameEvent, final: GameState) {
       sfx.card();
       await wait(1000);
       const fx: import('../store').BattleFx[] = [];
-      const sounds: (() => void)[] = [];
       let id = Date.now();
       if (r.gaveUp) {
         fx.push({ id: id++, kind: 'giveUp', side: defSide, text: 'GIVE UP' });
-        sounds.push(sfx.miss);
       } else if (r.damageToAttacker) {
         fx.push({ id: id++, kind: 'counter', side: atkSide, amount: r.damageToAttacker, text: 'COUNTER!' });
-        sounds.push(sfx.counter);
       } else if (r.offense === 'magic' && r.damageToDefender) {
         fx.push({ id: id++, kind: 'magic', side: defSide, amount: r.damageToDefender || undefined });
-        sounds.push(sfx.magic);
       } else if (r.damageToDefender) {
         fx.push({ id: id++, kind: 'hit', side: defSide, amount: r.damageToDefender, text: r.offense === 'strike' ? 'STRIKE!' : undefined });
-        if (r.offense === 'strike' || r.damageToDefender > b[defSide].maxHp * 0.3) sounds.push(sfx.bigHit);
-        else sounds.push(sfx.hit);
       } else if (r.offense !== 'skill') {
         fx.push({ id: id++, kind: 'miss', side: defSide, text: 'MISS' });
-        sounds.push(sfx.miss);
       }
       if (r.heal) {
         fx.push({ id: id++, kind: 'heal', side: atkSide, amount: r.heal });
-        sounds.push(sfx.heal);
       }
       if (r.statusApplied) fx.push({ id: id++, kind: 'status', side: r.statusApplied.target, text: r.statusApplied.status.toUpperCase() });
       if (r.offense === 'skill' && !r.damageToDefender && !r.heal && !r.statusApplied) fx.push({ id: id++, kind: 'skill', side: atkSide, text: r.notes.at(-1) ?? 'SKILL' });
@@ -265,7 +281,6 @@ async function present(e: GameEvent, final: GameState) {
       b.history = [...b.history, r];
       st.setPres({ battle: b, fx, reveal: undefined });
       const impact = IMPACT_AT[r.offense] * 1000;
-      void wait(impact).then(() => sounds.forEach((play) => play()));
       await wait(1300 + impact);
       st.setPres({ fx: [] });
       const live = final.battles.find((x) => x.id === b.id);
@@ -278,6 +293,13 @@ async function present(e: GameEvent, final: GameState) {
       return;
     }
     case 'battleEnd': {
+      if (battleMode === 'skip') {
+        battleMode = 'full';
+        const name = skipped ? skipped[e.winner].name : 'Winner';
+        st.pushBanner({ title: `${name} wins the battle`, tone: 'battle' });
+        await timeline.wait(1200);
+        return;
+      }
       const b = snapshotBattle();
       if (!b) return;
       const W = b[e.winner];
@@ -292,37 +314,69 @@ async function present(e: GameEvent, final: GameState) {
       if (playerWon) sfx.victory();
       else sfx.defeat();
       await wait(2600);
+      battleMode = 'full';
       st.setPres({ battle: undefined, battleResult: undefined, fx: [], reveal: undefined });
       playMusic('board');
       return;
     }
     case 'levelUp':
       sfx.levelUp();
+      emitAt(e.playerId, (p) => [
+        { kind: 'rise', at: p, color: '#ffe066', color2: '#ffffff', size: 0.6, dur: 1.4 },
+        { kind: 'ring', at: p.clone().setY(p.y + 0.1), color: '#ffd23f', size: 1.6 },
+        { kind: 'spark', at: p.clone().setY(p.y + 1), color: '#fff2a8', color2: '#ffd23f', count: 40, size: 1.2 },
+        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: `LV ${e.level}!`, tone: 'heal', dur: 1.6 },
+      ]);
       st.pushBanner({ title: `${name(final, e.playerId)} reached Lv ${e.level}!`, tone: 'good' });
       await wait(700);
       return;
     case 'gold':
       if (e.amount > 0) sfx.coin();
       else if (e.amount < 0) sfx.bad();
+      emitAt(e.playerId, (p) => [
+        { kind: e.amount >= 0 ? 'coins' : 'dust', at: p.clone().setY(p.y + (e.amount >= 0 ? 1.4 : 0.6)), color: '#ffd23f', color2: '#fff2a8', count: Math.min(24, 6 + Math.abs(e.amount) / 10) },
+        { kind: 'number', at: p.clone().setY(p.y + 1.8), color: '#fff', text: `${e.amount >= 0 ? '+' : ''}${e.amount}G`, tone: e.amount >= 0 ? 'heal' : 'hit' },
+      ]);
       st.pushBanner({ title: `${e.amount >= 0 ? '+' : ''}${e.amount}G`, text: name(final, e.playerId), tone: e.amount >= 0 ? 'good' : 'bad' });
       await wait(450);
       return;
     case 'item':
       sfx.coin();
+      emitAt(e.playerId, (p) => [
+        { kind: 'star', at: p.clone().setY(p.y + 1.3), color: '#fff2a8', size: 1.2 },
+        { kind: 'spark', at: p.clone().setY(p.y + 1.3), color: '#ffffff', color2: '#8fd3ff', count: 24 },
+        { kind: 'number', at: p.clone().setY(p.y + 1.9), color: '#fff', text: `${ITEMS[e.item]?.icon ?? ''} ${ITEMS[e.item]?.name ?? ''}`, tone: 'info', dur: 1.6 },
+      ]);
       st.pushBanner({ title: `${ITEMS[e.item]?.icon} ${ITEMS[e.item]?.name}`, text: `${name(final, e.playerId)} got an item!`, tone: 'good' });
       await wait(600);
       return;
     case 'heal':
-      if (e.amount > 0) sfx.heal();
+      if (e.amount > 0) {
+        sfx.heal();
+        emitAt(e.playerId, (p) => [
+          { kind: 'rise', at: p, color: '#7cff9a', color2: '#ffffff', size: 0.45, dur: 1 },
+          { kind: 'number', at: p.clone().setY(p.y + 1.7), color: '#fff', text: `+${e.amount}`, tone: 'heal' },
+        ]);
+      }
       await wait(300);
       return;
     case 'damage':
       sfx.hit();
+      emitAt(e.playerId, (p) => [
+        { kind: 'quake', at: p, color: '#9e9e9e', size: 1.6 },
+        { kind: 'star', at: p.clone().setY(p.y + 0.7), color: '#ffffff', size: 0.9 },
+        { kind: 'dust', at: p, color: '#d8c7a8', color2: '#ffffff', count: 14 },
+        { kind: 'number', at: p.clone().setY(p.y + 1.7), color: '#fff', text: `-${e.amount}`, tone: 'hit' },
+      ]);
       st.pushBanner({ title: `-${e.amount} HP`, text: name(final, e.playerId), tone: 'bad' });
       await wait(450);
       return;
     case 'event':
       sfx.event();
+      emitAt(e.playerId, (p) => [
+        { kind: 'burst', at: p.clone().setY(p.y + 1), color: '#c56cf0', color2: '#f8a5ff', count: 36, size: 0.9 },
+        { kind: 'ring', at: p.clone().setY(p.y + 0.1), color: '#f8a5ff', size: 1.4 },
+      ]);
       await wait(900);
       return;
     case 'gameOver':

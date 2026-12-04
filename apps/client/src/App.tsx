@@ -4,6 +4,7 @@ import { BattleOverlay } from './ui/Battle';
 import { Gallery } from './ui/Gallery';
 import { Hud } from './ui/Hud';
 import { HelpPanel, MainMenu, Results, SettingsPanel, Setup } from './ui/Menus';
+import { SkipControls } from './ui/SkipControls';
 
 export function App() {
   const screen = useStore((s) => s.screen);
@@ -18,6 +19,7 @@ export function App() {
         <>
           <Hud />
           <BattleOverlay />
+          <SkipControls />
         </>
       )}
       {screen === 'results' && <Results />}
