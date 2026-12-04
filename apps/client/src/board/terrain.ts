@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { BoardMap, BoardSpace, Region } from '@rp/core';
 
 export const REGION_GROUND: Record<Region, string> = {
-  grassland: '#8fd16a',
-  forest: '#4f9a4a',
-  mountain: '#a89a85',
-  desert: '#ecd08a',
+  grassland: '#78b552',
+  forest: '#4a8a3e',
+  mountain: '#9a8e7c',
+  desert: '#dcc07e',
   snow: '#eef5fb',
   volcano: '#5b3a33',
 };
@@ -136,41 +136,22 @@ export function makeTerrain(map: BoardMap): Terrain {
   return { height, weights, clearance, island, edges, volcano, size: [rx + 4, rz + 4] };
 }
 
-export function terrainGeometry(t: Terrain) {
-  const [sx, sz] = t.size;
-  const g = new THREE.PlaneGeometry(sx * 2, sz * 2, Math.round(sx * 3.4), Math.round(sz * 3.4));
-  g.rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  const col = new Float32Array(p.count * 3);
-  const c = new THREE.Color();
-  const tmp = new THREE.Color();
-  const sand = new THREE.Color('#e8d3a0');
-  const snow = new THREE.Color('#f7fbff');
-  const rock = new THREE.Color('#8b8378');
-  const lava = new THREE.Color('#ff6a1a');
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const z = p.getZ(i);
-    const h = t.height(x, z);
-    p.setY(i, h);
-    const w = t.weights(x, z);
-    c.setRGB(0, 0, 0);
-    for (const r of Object.keys(w) as Region[]) c.add(tmp.set(REGION_GROUND[r]).multiplyScalar(w[r]));
-    const n = noise(x * 3.1, z * 3.1);
-    c.multiplyScalar(0.93 + n * 0.08);
-    if (h > 1.2) c.lerp(rock, Math.min(1, (h - 1.2) / 1.2) * 0.6);
-    if (h > 2.1 && w.volcano < 0.4) c.lerp(snow, Math.min(1, (h - 2.1) / 0.6));
-    const shore = t.island(x, z);
-    if (shore < 0.98) c.lerp(sand, Math.min(1, (0.98 - shore) * 8));
-    const dv = Math.hypot(x - t.volcano.x, z - t.volcano.z);
-    if (dv < 1.0) c.lerp(lava, 1 - dv);
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const flat = g.toNonIndexed();
-  g.dispose();
-  flat.computeVertexNormals();
-  return flat;
+const SNOW = new THREE.Color('#f7fbff');
+const ROCK = new THREE.Color('#8b8378');
+const LAVA = new THREE.Color('#ff6a1a');
+const TMP = new THREE.Color();
+
+export function groundColor(t: Terrain, x: number, z: number, h: number, out: THREE.Color) {
+  const w = t.weights(x, z);
+  out.setRGB(0, 0, 0);
+  for (const r of Object.keys(w) as Region[]) out.add(TMP.set(REGION_GROUND[r]).multiplyScalar(w[r]));
+  const n = noise(x * 3.1, z * 3.1);
+  out.multiplyScalar(0.93 + n * 0.08);
+  if (h > 1.2) out.lerp(ROCK, Math.min(1, (h - 1.2) / 1.2) * 0.6);
+  if (h > 2.1 && w.volcano < 0.4) out.lerp(SNOW, Math.min(1, (h - 2.1) / 0.6));
+  const dv = Math.hypot(x - t.volcano.x, z - t.volcano.z);
+  if (dv < 1.0) out.lerp(LAVA, 1 - dv);
+  return out;
 }
 
 export function pathGeometry(t: Terrain, width = 0.42) {

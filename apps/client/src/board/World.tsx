@@ -4,13 +4,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { once, onceFor } from '../render/cache';
 import type { BoardMap, BoardSpace, Region } from '@rp/core';
-import { DECO_GLOW, DECO_SOLID, G, cactus, deadTree, flower, lava, mergeParts, pine, rock, roundTree, shroom, tuft, type Part } from '../fx/Arena';
+import { DECO_GLOW, G, clusterTree, cactus, deadTree, flower, lava, mergeParts, pine, rock, shroom, tuft, type Part } from '../fx/Arena';
 import { placeName, townName, useT } from '../i18n';
 import { groundRamp, useMeshOutlines } from '../render/materials';
-import { Water } from '../render/Sky';
 import type { Rig } from '../rig/build';
 import { buildCastle, buildCave, buildTileProps, buildTown } from './landmarks';
-import { makeTerrain, pathGeometry, terrainGeometry, type Terrain } from './terrain';
+import { makeTerrain, pathGeometry, type Terrain } from './terrain';
+import { dioramaGeometry } from './diorama';
+import { Table } from '../render/Tabletop';
+import { groundDetail, lipTexture, pathDetail, soilTexture } from './terrainArt';
 
 export const TILE_H = 0.16;
 
@@ -53,14 +55,17 @@ function RigPrim({ rig, position, rotation = 0 }: { rig: Rig; position: [number,
   return <primitive object={rig.root} position={position} rotation={[0, rotation, 0]} />;
 }
 
+const BOARD_SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
+
+
 function Tiles({ map, t }: { map: BoardMap; t: Terrain }) {
   const small = Object.values(map.spaces).filter((s) => !isBig(s));
   const body = useRef<THREE.InstancedMesh>(null!);
   const top = useRef<THREE.InstancedMesh>(null!);
   const geoBody = once('tile.body', () => new THREE.CylinderGeometry(0.62, 0.68, 0.24, 20));
-  const geoTop = once('tile.top', () => new THREE.CylinderGeometry(0.47, 0.47, 0.012, 20));
-  const matBody = once('tile.bodyMat', () => new THREE.MeshToonMaterial({ gradientMap: groundRamp }));
-  const matTop = once('tile.topMat', () => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3 }));
+  const geoTop = once('tile.top', () => new THREE.CylinderGeometry(0.46, 0.48, 0.05, 20));
+  const matBody = once('tile.bodyMat', () => new THREE.MeshStandardMaterial({ color: '#cfc4b0', map: soilTexture(), roughness: 0.8, flatShading: true }));
+  const matTop = once('tile.topMat', () => new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.1, emissive: '#ffffff', emissiveIntensity: 0.08 }));
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
     const c = new THREE.Color();
@@ -68,18 +73,18 @@ function Tiles({ map, t }: { map: BoardMap; t: Terrain }) {
       const y = t.height(s.x, s.z);
       m.makeTranslation(s.x, y + TILE_H - 0.12, s.z);
       body.current.setMatrixAt(i, m);
-      body.current.setColorAt(i, c.set(TILE_COLOR[s.type] ?? '#fff'));
-      m.makeTranslation(s.x, y + TILE_H + 0.006, s.z);
+      m.makeTranslation(s.x, y + TILE_H + 0.01, s.z);
       top.current.setMatrixAt(i, m);
+      top.current.setColorAt(i, c.set(TILE_COLOR[s.type] ?? '#fff'));
     });
     body.current.instanceMatrix.needsUpdate = true;
-    if (body.current.instanceColor) body.current.instanceColor.needsUpdate = true;
     top.current.instanceMatrix.needsUpdate = true;
+    if (top.current.instanceColor) top.current.instanceColor.needsUpdate = true;
   }, [map, t]);
   return (
     <>
       <instancedMesh ref={body} args={[geoBody, matBody, small.length]} castShadow receiveShadow />
-      <instancedMesh ref={top} args={[geoTop, matTop, small.length]} />
+      <instancedMesh ref={top} args={[geoTop, matTop, small.length]} receiveShadow />
     </>
   );
 }
@@ -114,12 +119,12 @@ const DECO: Record<Region, { parts: Part[]; weight: number; size: [number, numbe
   grassland: [
     { parts: tuft('#5e9e3e'), weight: 5, size: [0.25, 0.4] },
     { parts: flower('#ffd23f'), weight: 2, size: [0.9, 1.3] },
-    { parts: roundTree('#4caf50'), weight: 1.2, size: [0.4, 0.7] },
+    { parts: clusterTree('#5aa443', '#3f8a35'), weight: 1.4, size: [0.4, 0.7] },
     { parts: rock('#9c9a8f'), weight: 0.8, size: [0.2, 0.45] },
   ],
   forest: [
     { parts: pine('#2e7d32'), weight: 3, size: [0.45, 0.85] },
-    { parts: roundTree('#2e7d32'), weight: 1.4, size: [0.45, 0.75] },
+    { parts: clusterTree('#3f8a3a', '#2c6a2e'), weight: 1.6, size: [0.45, 0.75] },
     { parts: shroom, weight: 1.2, size: [0.9, 1.4] },
     { parts: tuft('#3e7f2e'), weight: 3, size: [0.25, 0.4] },
   ],
@@ -196,17 +201,32 @@ function DecoMesh({ set }: { set: DecoSet }) {
   useEffect(() => () => [geos.solid, geos.glow].forEach((g) => g?.dispose()), [geos]);
   return (
     <>
-      {geos.solid && <instancedMesh ref={solid} args={[geos.solid, DECO_SOLID, set.transforms.length]} castShadow={geos.shadow} receiveShadow />}
+      {geos.solid && <instancedMesh ref={solid} args={[geos.solid, BOARD_SOLID, set.transforms.length]} castShadow={geos.shadow} receiveShadow />}
       {geos.glow && <instancedMesh ref={glow} args={[geos.glow, DECO_GLOW, set.transforms.length]} />}
     </>
   );
 }
 
 
+const MAT = {
+  get top() {
+    return once('mat.top', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: groundDetail(), roughness: 0.95, flatShading: true }));
+  },
+  get wall() {
+    return once('mat.wall', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: soilTexture(), roughness: 0.95, side: THREE.DoubleSide }));
+  },
+  get lip() {
+    return once('mat.lip', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: lipTexture(), alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }));
+  },
+  get path() {
+    return once('mat.path', () => new THREE.MeshStandardMaterial({ vertexColors: true, map: pathDetail(), roughness: 0.9 }));
+  },
+};
+
 export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) {
   useT();
   const t = terrainFor(map);
-  const ground = onceFor(t, 'ground', () => terrainGeometry(t));
+  const dio = onceFor(t, 'diorama', () => dioramaGeometry(t));
   const paths = onceFor(t, 'paths', () => pathGeometry(t));
   const deco = onceFor(t, 'deco', () => makeDeco(t));
   const spaces = Object.values(map.spaces);
@@ -222,16 +242,14 @@ export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) 
     }),
     [map, t],
   );
-  useEffect(() => () => [ground, paths].forEach((g) => g.dispose()), [ground, paths]);
+
   return (
     <group>
-      <Water island={[t.size[0] - 4, t.size[1] - 4]} />
-      <mesh geometry={ground} receiveShadow>
-        <meshToonMaterial vertexColors gradientMap={groundRamp} />
-      </mesh>
-      <mesh geometry={paths} receiveShadow>
-        <meshToonMaterial vertexColors gradientMap={groundRamp} />
-      </mesh>
+      <Table />
+      <mesh geometry={dio.top} material={MAT.top} receiveShadow />
+      <mesh geometry={dio.wall} material={MAT.wall} receiveShadow castShadow />
+      <mesh geometry={dio.lip} material={MAT.lip} />
+      <mesh geometry={paths} material={MAT.path} receiveShadow />
       <Tiles map={map} t={t} />
       <RigPrim rig={rigs.props} position={[0, 0, 0]} />
       {towns.map((s, i) => (

@@ -4,9 +4,14 @@ import * as THREE from 'three';
 import { once, onceFor } from '../render/cache';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Region } from '@rp/core';
-import { groundRamp } from '../render/materials';
 import { timeline } from '../present/timeline';
 import { particles } from './FxStage';
+import { TABLE_Y } from '../board/diorama';
+import { groundDetail, lipTexture, soilTexture } from '../board/terrainArt';
+import { Table, TABLE_FOG } from '../render/Tabletop';
+
+export const ARENA_R = 8.5;
+const ARENA_X = 1.3;
 
 export type Part = { geo: THREE.BufferGeometry; color: string; pos?: [number, number, number]; scale?: [number, number, number]; rot?: [number, number, number]; glow?: boolean };
 export function mergeParts(parts: Part[]) {
@@ -29,7 +34,7 @@ export function mergeParts(parts: Part[]) {
   return out;
 }
 
-export const DECO_SOLID = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: groundRamp });
+export const DECO_SOLID = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
 export const DECO_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 export type Prop = { parts: Part[]; count: number; min: number; max: number; size: [number, number] };
@@ -53,6 +58,15 @@ export const roundTree = (leaf: string): Part[] => [
   { geo: G.ball, color: leaf, pos: [0, 1.55, 0], scale: [0.85, 0.8, 0.85] },
   { geo: G.ball, color: leaf, pos: [0.4, 1.25, 0.1], scale: [0.5, 0.48, 0.5] },
 ];
+export const clusterTree = (a: string, b: string): Part[] => [
+  { geo: G.cyl, color: '#5a3c26', pos: [0, 0.55, 0], scale: [0.13, 1.1, 0.13] },
+  { geo: G.ball, color: a, pos: [0, 1.45, 0], scale: [0.72, 0.66, 0.72] },
+  { geo: G.ball, color: b, pos: [0.42, 1.2, 0.18], scale: [0.5, 0.46, 0.5] },
+  { geo: G.ball, color: b, pos: [-0.38, 1.18, -0.12], scale: [0.48, 0.44, 0.48] },
+  { geo: G.ball, color: a, pos: [0.08, 1.88, -0.1], scale: [0.42, 0.4, 0.42] },
+  { geo: G.ball, color: b, pos: [0.1, 1.15, -0.42], scale: [0.42, 0.4, 0.42] },
+];
+
 export const pine = (leaf: string, snow?: string): Part[] => [
   { geo: G.cyl, color: '#5b3d28', pos: [0, 0.35, 0], scale: [0.12, 0.7, 0.12] },
   { geo: G.cone, color: leaf, pos: [0, 1.0, 0], scale: [0.75, 1.1, 0.75] },
@@ -89,7 +103,7 @@ export const ARENA: Record<Region, { ground: string; floor: string; sky: [string
     props: [
       { parts: tuft('#5e9e3e'), count: 140, min: 3.6, max: 22, size: [0.25, 0.45] },
       { parts: flower('#ffd23f'), count: 30, min: 3.4, max: 14, size: [0.8, 1.2] },
-      { parts: roundTree('#4caf50'), count: 22, min: 7, max: 26, size: [0.9, 1.5] },
+      { parts: clusterTree('#5aa443', '#3f8a35'), count: 22, min: 7, max: 26, size: [0.9, 1.5] },
       { parts: rock('#9c9a8f'), count: 14, min: 4, max: 20, size: [0.2, 0.6] },
     ],
   },
@@ -102,7 +116,7 @@ export const ARENA: Record<Region, { ground: string; floor: string; sky: [string
       { parts: tuft('#3e7f2e'), count: 120, min: 3.6, max: 20, size: [0.25, 0.5] },
       { parts: shroom, count: 18, min: 3.5, max: 12, size: [0.8, 1.6] },
       { parts: pine('#2e7d32'), count: 34, min: 6, max: 26, size: [1, 1.8] },
-      { parts: roundTree('#2e7d32'), count: 16, min: 7, max: 26, size: [1, 1.6] },
+      { parts: clusterTree('#3f8a3a', '#2c6a2e'), count: 16, min: 7, max: 26, size: [1, 1.6] },
     ],
   },
   mountain: {
@@ -177,12 +191,13 @@ function Scatter({ prop, seed }: { prop: Prop; seed: string }) {
     for (let i = 0; i < prop.count; i++) {
       const a = r() * Math.PI * 2;
       const back = Math.sin(a) < 0;
-      const d = prop.min + Math.sqrt(r()) * (prop.max - prop.min) * (back ? 1 : 0.7);
+      const raw = prop.min + Math.sqrt(r()) * (prop.max - prop.min) * (back ? 1 : 0.7);
+      const lo = Math.min(prop.min * 0.9, ARENA_R - 2);
+      const d = lo + ((raw - prop.min) / (prop.max - prop.min)) * (ARENA_R - 0.8 - lo);
       const s = prop.size[0] + r() * (prop.size[1] - prop.size[0]);
       const x = Math.cos(a) * d * 1.3;
       const z = Math.sin(a) * d - (back ? 0 : 0.5);
-      const dd = Math.hypot(x / 1.3, z);
-      const y = dd > 9 ? Math.min(3.2, Math.pow((dd - 9) / 20, 1.4) * (2.5 + noise(x, z) * 2.2)) : 0;
+      const y = islandY(x, z);
       const spin = r() * Math.PI * 2;
       if (z > 2.5 && Math.abs(x) < 6) continue;
       mats.push(m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), spin), new THREE.Vector3(s, s, s)).clone());
@@ -219,31 +234,83 @@ function noise(x: number, z: number) {
   return Math.sin(x * 0.31 + Math.sin(z * 0.17) * 2) * 0.5 + Math.sin(z * 0.27 + x * 0.11) * 0.35 + Math.sin((x + z) * 0.73) * 0.15;
 }
 
-function useGround(color: string) {
-  return once(`arena.ground.${color}`, () => {
-    const g = new THREE.PlaneGeometry(130, 130, 90, 90);
-    g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position;
+function edgeAt(a: number) {
+  return ARENA_R * (1 + Math.sin(a * 5 + 1.3) * 0.035 + Math.sin(a * 11 + 0.4) * 0.02 + Math.sin(a * 23) * 0.01);
+}
+
+function islandY(x: number, z: number) {
+  const d = Math.hypot(x / ARENA_X, z);
+  const n = noise(x, z);
+  return (d > 4.5 ? n * 0.12 * Math.min(1, (d - 4.5) / 2) : 0) + (d > 5.5 ? Math.max(0, n) * 0.35 * ((d - 5.5) / 3) : 0);
+}
+
+function useIsland(color: string) {
+  return once(`arena.island.${color}`, () => {
+    const SEG = 120;
+    const RINGS = 26;
     const base = new THREE.Color(color);
     const dark = base.clone().multiplyScalar(0.82);
-    const light = base.clone().lerp(new THREE.Color('#fff6d0'), 0.18);
-    const cols = new Float32Array(p.count * 3);
+    const light = base.clone().lerp(new THREE.Color('#fff6d0'), 0.15);
     const c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const z = p.getZ(i);
-      const d = Math.hypot(x / 1.3, z);
-      const n = noise(x, z);
-      const hill = d > 9 ? Math.min(3.2, Math.pow((d - 9) / 20, 1.4) * (2.5 + n * 2.2)) : 0;
-      p.setY(i, hill + (d > 5 ? n * 0.08 : 0));
-      c.copy(dark).lerp(light, THREE.MathUtils.clamp(0.5 + n * 0.6 + Math.sin(x * 1.7) * Math.sin(z * 1.9) * 0.12, 0, 1));
-      cols.set([c.r, c.g, c.b], i * 3);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const flat = g.toNonIndexed();
-    g.dispose();
-    flat.computeVertexNormals();
-    return flat;
+    const pt = (k: number, j: number): [number, number, number] => {
+      const a = (j / SEG) * Math.PI * 2;
+      const r = (edgeAt(a) * k) / RINGS;
+      const x = Math.cos(a) * r * ARENA_X;
+      const z = Math.sin(a) * r;
+      return [x, islandY(x, z), z];
+    };
+    const tint = (p: [number, number, number], k: number) => {
+      const n = noise(p[0], p[2]);
+      c.copy(dark).lerp(light, THREE.MathUtils.clamp(0.5 + n * 0.6 + Math.sin(p[0] * 1.7) * Math.sin(p[2] * 1.9) * 0.12, 0, 1));
+      c.multiplyScalar(0.82 + 0.18 * Math.min(1, (RINGS - k) / 3 + 0.0001));
+      return [c.r, c.g, c.b];
+    };
+    const pos: number[] = [];
+    const col: number[] = [];
+    const uv: number[] = [];
+    const push = (p: [number, number, number], k: number) => {
+      pos.push(...p);
+      col.push(...tint(p, k));
+      uv.push(p[0] / 3, p[2] / 3);
+    };
+    for (let k = 0; k < RINGS; k++)
+      for (let j = 0; j < SEG; j++) {
+        const a = pt(k, j);
+        const b = pt(k, j + 1);
+        const cc = pt(k + 1, j);
+        const d = pt(k + 1, j + 1);
+        push(a, k), push(d, k + 1), push(cc, k + 1);
+        if (k > 0) push(a, k), push(b, k), push(d, k + 1);
+      }
+    const top = new THREE.BufferGeometry();
+    top.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    top.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    top.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    top.computeVertexNormals();
+    const per = Math.PI * 2 * ARENA_R * 1.15;
+    const side = (y0: (p: [number, number, number]) => number, y1: (p: [number, number, number]) => number, v: (p: [number, number, number], top: boolean) => number, out = 0) => {
+      const P: number[] = [];
+      const U: number[] = [];
+      for (let j = 0; j < SEG; j++) {
+        const a = pt(RINGS, j);
+        const b = pt(RINGS, j + 1);
+        const grow = (p: [number, number, number]) => [p[0] * (1 + out), p[1], p[2] * (1 + out)] as [number, number, number];
+        const A = grow(a);
+        const B = grow(b);
+        const ua = ((j / SEG) * per) / 3;
+        const ub = (((j + 1) / SEG) * per) / 3;
+        P.push(A[0], y0(a), A[2], B[0], y0(b), B[2], A[0], y1(a), A[2], B[0], y0(b), B[2], B[0], y1(b), B[2], A[0], y1(a), A[2]);
+        U.push(ua, v(a, true), ub, v(b, true), ua, v(a, false), ub, v(b, true), ub, v(b, false), ua, v(a, false));
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+      g.computeVertexNormals();
+      return g;
+    };
+    const wall = side((p) => p[1], () => TABLE_Y, (p, t) => (t ? 0 : (p[1] - TABLE_Y) / 2.2));
+    const lip = side((p) => p[1] + 0.01, (p) => p[1] - 0.42, (_, t) => (t ? 1 : 0), 0.003);
+    return { top, wall, lip, lipColor: dark.clone().multiplyScalar(0.92) };
   });
 }
 
@@ -266,24 +333,30 @@ function useDirt(color: string) {
 
 export function Arena({ region, seed }: { region: Region; seed: string }) {
   const cfg = ARENA[region];
-  const ground = useGround(cfg.ground);
+  const island = useIsland(cfg.ground);
   const dirt = useDirt(cfg.floor);
+  const mats = once(`arena.mats.${region}`, () => ({
+    top: new THREE.MeshStandardMaterial({ vertexColors: true, map: groundDetail(), roughness: 0.95 }),
+    wall: new THREE.MeshStandardMaterial({ map: soilTexture(), color: region === 'volcano' ? '#6a5a5a' : region === 'snow' ? '#d8e2ee' : region === 'desert' ? '#ffd9a8' : '#ffffff', roughness: 0.95, side: THREE.DoubleSide }),
+    lip: new THREE.MeshStandardMaterial({ map: lipTexture(), color: island.lipColor, alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }),
+  }));
   const scene = useThree((s) => s.scene);
   useEffect(() => {
     const prev = scene.fog;
-    scene.fog = new THREE.Fog(cfg.fog, 12, 38);
+    scene.fog = new THREE.Fog(TABLE_FOG, 16, 42);
     return () => {
       scene.fog = prev;
     };
-  }, [scene, cfg.fog]);
+  }, [scene]);
   return (
     <group>
-      <mesh geometry={ground} receiveShadow>
-        <meshToonMaterial vertexColors gradientMap={groundRamp} />
-      </mesh>
+      <Table />
+      <mesh geometry={island.top} material={mats.top} receiveShadow />
+      <mesh geometry={island.wall} material={mats.wall} receiveShadow />
+      <mesh geometry={island.lip} material={mats.lip} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0.2]} receiveShadow scale={[1.5, 1, 1]}>
         <circleGeometry args={[2.9, 40]} />
-        <meshToonMaterial map={dirt} gradientMap={groundRamp} transparent depthWrite={false} opacity={0.75} />
+        <meshStandardMaterial map={dirt} roughness={1} transparent depthWrite={false} opacity={0.75} />
       </mesh>
       {cfg.props.map((p, i) => (
         <Scatter key={`${region}${i}`} prop={p} seed={`${seed}:${i}`} />

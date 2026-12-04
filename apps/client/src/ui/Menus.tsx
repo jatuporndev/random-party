@@ -33,36 +33,30 @@ export function MainMenu() {
         <span className="logo-2">PARTY</span>
       </h1>
       <p className="tagline">{t('menu.tagline')}</p>
-      <div className="menu-buttons">
+      <nav className="menu-list">
         {canContinue && (
-          <button className="btn big primary" onClick={go(() => continueLocalGame())}>
-            <Icon name="play" /> {t('menu.continue')}
+          <button className="menu-item" onClick={go(() => continueLocalGame())}>
+            {t('menu.continue')}
           </button>
         )}
-        <button className="btn big primary" onClick={go(() => set({ screen: 'setup', setupMode: 'local' }))}>
-          <Icon name="dice" /> {t('menu.local')}
+        <button className="menu-item" onClick={go(() => set({ screen: 'setup', setupMode: 'local' }))}>
+          {t('menu.local')}
         </button>
-        <button className="btn big" onClick={go(() => set({ screen: 'setup', setupMode: 'single' }))}>
-          <Icon name="cpu" /> {t('menu.single')}
+        <button className="menu-item" onClick={go(() => set({ screen: 'setup', setupMode: 'single' }))}>
+          {t('menu.single')}
         </button>
-        {ONLINE && (
-          <button className="btn big">
-            <Icon name="globe" /> {t('menu.online')}
-          </button>
-        )}
-        <div className="row">
-          <button className="btn" onClick={go(() => set({ screen: 'gallery' }))}>
-            <Icon name="paw" /> {t('menu.bestiary')}
-          </button>
-          <button className="btn" onClick={go(() => set({ modal: 'help' }))}>
-            <Icon name="help" /> {t('menu.help')}
-          </button>
-          <button className="btn" onClick={go(() => set({ modal: 'settings' }))}>
-            <Icon name="settings" /> {t('menu.settings')}
-          </button>
-        </div>
-        <LangSwitch />
-      </div>
+        {ONLINE && <button className="menu-item">{t('menu.online')}</button>}
+        <button className="menu-item" onClick={go(() => set({ screen: 'gallery' }))}>
+          {t('menu.bestiary')}
+        </button>
+        <button className="menu-item" onClick={go(() => set({ modal: 'help' }))}>
+          {t('menu.help')}
+        </button>
+        <button className="menu-item" onClick={go(() => set({ modal: 'settings' }))}>
+          {t('menu.settings')}
+        </button>
+      </nav>
+      <LangSwitch />
     </div>
   );
 }

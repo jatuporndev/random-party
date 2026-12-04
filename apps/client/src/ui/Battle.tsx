@@ -2,6 +2,7 @@ import { PerspectiveCamera } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { TABLE_FOG } from '../render/Tabletop';
 import {
   BATTLE_RULES,
   MAPS,
@@ -21,7 +22,7 @@ import {
 import { sfx } from '../audio';
 import { useShownBattle } from './battleState';
 import { StageLights } from '../render/Lighting';
-import { Arena, ARENA } from '../fx/Arena';
+import { Arena } from '../fx/Arena';
 import { camFx } from '../fx/bus';
 import { choreograph, type Slot } from '../fx/choreo';
 import { FxStage } from '../fx/FxStage';
@@ -253,7 +254,6 @@ export function BattleScene({ battle }: { battle: BattleState }) {
     };
   }, [fxId]);
   const region: Region = battle.kind === 'boss' ? 'volcano' : (MAPS[shown.settings.mapId]?.spaces[battle.spaceId]?.region ?? 'grassland');
-  const cfg = ARENA[region];
   const figure = (side: 'a' | 'b', c: Combatant, anim: FigureAnim) => {
     const ref = (x: RigController | null) => (refs.current[side] = x);
     if (c.kind === 'player') {
@@ -266,7 +266,7 @@ export function BattleScene({ battle }: { battle: BattleState }) {
   return (
     <group>
       <BattleCamera key={battle.id} />
-      <Backdrop sky={cfg.sky} fog={cfg.fog} />
+      <Backdrop sky={[TABLE_FOG, '#2e1f14', '#0c0806']} fog="#3d2a1b" />
       <StageLights half={4} />
       <Arena region={region} seed={battle.spaceId} />
       <Entrant side="a">{figure('a', battle.a, animA)}</Entrant>

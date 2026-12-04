@@ -23,12 +23,12 @@ export const INTRO: Cutscene = {
     { pos: [21, 11, -15], look: [16, 2.5, -9], ms: 3800, caption: 'intro.3' },
     { pos: [23, 6, 9], look: [14, 0.5, 3], ms: 3000, caption: 'intro.4' },
   ],
-  end: { pos: [0, 6.5, 9.5], look: [0, 0.6, 1.2] },
+  end: { pos: [0, 10, 13.5], look: [0, 0.6, 1.2] },
 };
 
 export const INTRO_SHORT: Cutscene = {
   shots: [{ pos: [0, 22, 30], look: [0, 0, 0], ms: 4000, caption: 'intro.4' }],
-  end: { pos: [0, 6.5, 9.5], look: [0, 0.6, 1.2] },
+  end: { pos: [0, 10, 13.5], look: [0, 0.6, 1.2] },
 };
 
 export const introMs = (c: Cutscene) => c.shots.reduce((a, s) => a + s.ms, 0);

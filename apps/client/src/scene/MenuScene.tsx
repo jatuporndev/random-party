@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { MAPS } from '@rp/core';
 import { BoardWorld } from '../board/World';
 import { BoardLights } from '../render/Lighting';
-import { CloudShadows, Clouds, SKY_HORIZON, SkyDome } from '../render/Sky';
+import { Tabletop } from '../render/Tabletop';
 import { useStore } from '../store';
 
 export function MenuScene() {
@@ -19,11 +19,8 @@ export function MenuScene() {
   return (
     <>
       <PerspectiveCamera ref={cam} makeDefault position={[0, 15, 24]} fov={40} near={1} far={140} />
-      <fog attach="fog" args={[SKY_HORIZON, 45, 110]} />
-      <SkyDome />
+      <Tabletop near={45} far={95} />
       <BoardLights />
-      <Clouds />
-      <CloudShadows />
       <BoardWorld map={MAPS.cloverhart} labels={false} />
     </>
   );

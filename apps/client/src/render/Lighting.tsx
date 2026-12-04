@@ -40,15 +40,15 @@ export function BoardLights() {
   });
   return (
     <>
-      <hemisphereLight args={[HEMI_SKY, HEMI_GROUND, HEMI_INTENSITY]} />
+      <hemisphereLight args={['#ffffff', '#40405a', 0.95]} />
       <primitive object={sunTarget} />
       <primitive object={rimTarget} />
       <directionalLight
         key={q.shadowMapSize}
         ref={sun}
         target={sunTarget}
-        intensity={2.3}
-        color="#fff3dc"
+        intensity={2.7}
+        color="#ffeccc"
         castShadow
         shadow-mapSize={[q.shadowMapSize, q.shadowMapSize]}
         shadow-camera-left={-BOARD_SHADOW_HALF}
@@ -60,7 +60,7 @@ export function BoardLights() {
         shadow-bias={SHADOW_BIAS}
         shadow-normalBias={SHADOW_NORMAL_BIAS}
       />
-      <directionalLight ref={rim} target={rimTarget} intensity={RIM_INTENSITY} color={RIM_COLOR} />
+      <directionalLight ref={rim} target={rimTarget} intensity={0.7} color="#8ab8ff" />
     </>
   );
 }

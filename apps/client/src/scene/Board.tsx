@@ -6,7 +6,7 @@ import { MAPS, awaiting, battleOf, playerById, type BoardMap, type GameState } f
 import { sfx } from '../audio';
 import { BoardLights } from '../render/Lighting';
 import { groundRamp } from '../render/materials';
-import { CloudShadows, Clouds, SKY_HORIZON, SkyDome } from '../render/Sky';
+import { Tabletop } from '../render/Tabletop';
 import { Dice3D } from '../board/Dice3D';
 import { BoardWorld, tileTop } from '../board/World';
 import { anchors } from '../fx/bus';
@@ -28,12 +28,9 @@ export function BoardScene({ active }: { active: boolean }) {
   return (
     <BoardActive.Provider value={active}>
       <PerspectiveCamera ref={setCamera} makeDefault={active} position={[0, 16, 15]} fov={40} near={1} far={120} />
-      {active && <fog attach="fog" args={[SKY_HORIZON, 40, 95]} />}
+      {active && <Tabletop />}
       <group visible={active}>
-        <SkyDome />
         <BoardLights />
-        <Clouds />
-        <CloudShadows />
         <BoardWorld map={map} labels={active} />
         <Pawns map={map} />
         <Destinations map={map} />
