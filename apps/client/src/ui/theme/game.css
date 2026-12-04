@@ -594,7 +594,7 @@ kbd {
   z-index: 50;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at center, rgba(8, 5, 3, 0.45), rgba(8, 5, 3, 0.85));
+  background: radial-gradient(ellipse at center, rgba(8, 5, 3, 0.62), rgba(8, 5, 3, 0.9));
 }
 .modal-back.pause {
   background: radial-gradient(ellipse at center, rgba(8, 5, 3, 0.7), rgba(8, 5, 3, 0.94));

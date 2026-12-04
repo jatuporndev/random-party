@@ -129,7 +129,7 @@ export function Gallery() {
         </div>
         <div className="gallery-stage">
           <PreviewView className="gallery-view" light={[3, 6, 4]}>
-            <PreviewCamera key={boss ? 'boss' : 'unit'} position={[0, boss ? 2.4 : 1.4, boss ? 8 : 4.2]} fov={32} target={[0, boss ? 1.1 : 0.6, 0]} />
+            <PreviewCamera key={boss ? 'boss' : 'unit'} position={[0, boss ? 2.6 : 1.7, boss ? 9.5 : 5.8]} fov={32} target={[0, boss ? 1.1 : 0.6, 0]} />
             <mesh position={[0, -0.16, 0]} receiveShadow>
               <cylinderGeometry args={[1.9, 2.05, 0.32, 48]} />
               <meshLambertMaterial color="#5a4636" />
