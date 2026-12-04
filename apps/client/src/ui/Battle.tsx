@@ -1,5 +1,7 @@
-import { Canvas } from '@react-three/fiber';
-import { useEffect, useMemo, useState } from 'react';
+import { PerspectiveCamera } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
 import {
   BATTLE_RULES,
   ITEMS,
@@ -17,6 +19,8 @@ import {
   type OffenseCommand,
 } from '@rp/core';
 import { sfx } from '../audio';
+import { StageLights } from '../render/Lighting';
+import { groundRamp } from '../render/materials';
 import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
 import { useStore } from '../store';
 
@@ -33,19 +37,25 @@ const DEF_LABEL: Record<DefenseCommand, { name: string; icon: string; hint: stri
   giveUp: { name: 'Give Up', icon: '🏳️', hint: 'Always escapes, but costs you.' },
 };
 
+export function useShownBattle(): BattleState | undefined {
+  const shown = useStore((s) => s.shown);
+  const presBattle = useStore((s) => s.pres.battle);
+  if (!shown) return undefined;
+  const live = shown.battles.find((b) => b.id === shown.activeBattle);
+  return presBattle ?? (shown.phase === 'battle' ? live : undefined);
+}
+
 export function BattleOverlay() {
   const shown = useStore((s) => s.shown)!;
   const pres = useStore((s) => s.pres);
   const busy = useStore((s) => s.busy);
   const live = shown.battles.find((b) => b.id === shown.activeBattle);
-  const battle = pres.battle ?? (shown.phase === 'battle' ? live : undefined);
+  const battle = useShownBattle();
   if (!battle) return null;
   const canAct = !busy && !!live && live.id === battle.id && shown.phase === 'battle';
   return (
     <div className={`battle-overlay ${battle.kind}`}>
-      <div className="battle-bg" />
       <BattleHeader battle={battle} />
-      <Stage battle={battle} />
       <Fighter c={battle.a} side="a" battle={battle} />
       <Fighter c={battle.b} side="b" battle={battle} />
       <FxLayer />
@@ -87,7 +97,78 @@ function animFor(side: 'a' | 'b', battle: BattleState, fxs: ReturnType<typeof us
   return { kind: 'idle', t0: 0 };
 }
 
-function Stage({ battle }: { battle: BattleState }) {
+const BACKDROP: Record<BattleState['kind'], [string, string, string]> = {
+  monster: ['#ffe8b0', '#ff9d6c', '#6b3fa0'],
+  boss: ['#ffb36b', '#b3261e', '#1d0b1f'],
+  pvp: ['#d0f0ff', '#6bb7ff', '#2a1b6d'],
+};
+
+const backdropVertex = `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 1.0, 1.0);
+}`;
+
+const backdropFragment = `
+uniform vec3 inner;
+uniform vec3 middle;
+uniform vec3 outer;
+uniform float aspect;
+varying vec2 vUv;
+void main() {
+  vec2 p = (vUv - vec2(0.5, 0.4)) * vec2(aspect, 1.0);
+  float d = length(p) / length(vec2(aspect * 0.5, 0.6));
+  vec3 c = mix(inner, middle, smoothstep(0.0, 0.45, d));
+  c = mix(c, outer, smoothstep(0.45, 1.0, d));
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+function Backdrop({ kind }: { kind: BattleState['kind'] }) {
+  const size = useThree((s) => s.size);
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: backdropVertex,
+        fragmentShader: backdropFragment,
+        uniforms: { inner: { value: new THREE.Color() }, middle: { value: new THREE.Color() }, outer: { value: new THREE.Color() }, aspect: { value: 1 } },
+        depthWrite: false,
+        depthTest: false,
+      }),
+    [],
+  );
+  const [inner, middle, outer] = BACKDROP[kind];
+  material.uniforms.inner.value.set(inner);
+  material.uniforms.middle.value.set(middle);
+  material.uniforms.outer.value.set(outer);
+  material.uniforms.aspect.value = size.width / Math.max(1, size.height);
+  return (
+    <mesh material={material} renderOrder={-1000} frustumCulled={false}>
+      <planeGeometry args={[2, 2]} />
+    </mesh>
+  );
+}
+
+const STAGE_TOP = 0.08;
+const STAGE_BOTTOM = 0.26;
+
+function BattleCamera() {
+  const ref = useRef<THREE.PerspectiveCamera>(null!);
+  const size = useThree((s) => s.size);
+  useLayoutEffect(() => {
+    const c = ref.current;
+    const band = size.height * (1 - STAGE_TOP - STAGE_BOTTOM);
+    c.aspect = size.width / band;
+    c.setViewOffset(size.width, band, 0, -size.height * STAGE_TOP, size.width, size.height);
+    c.lookAt(0, 0.75, 0);
+    c.updateProjectionMatrix();
+  }, [size]);
+  return <PerspectiveCamera ref={ref} makeDefault manual position={[0, 2.1, 6.4]} fov={34} near={0.5} far={60} />;
+}
+
+export function BattleScene({ battle }: { battle: BattleState }) {
   const fx = useStore((s) => s.pres.fx);
   const result = useStore((s) => !!s.pres.battleResult);
   const shown = useStore((s) => s.shown)!;
@@ -102,26 +183,25 @@ function Stage({ battle }: { battle: BattleState }) {
     return <MonsterFigure monster={m} anim={anim} facing={facing} scale={m.category === 'boss' ? 1.15 : 1.5} />;
   };
   return (
-    <div className="battle-stage">
-      <Canvas shadows camera={{ position: [0, 2.1, 6.4], fov: 34 }} onCreated={({ camera }) => camera.lookAt(0, 0.75, 0)}>
-        <hemisphereLight args={['#fff1d6', '#4a3a6a', 1.0]} />
-        <directionalLight position={[2, 6, 4]} intensity={1.5} castShadow />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-          <circleGeometry args={[3.0, 48]} />
-          <meshToonMaterial color={battle.kind === 'boss' ? '#5d2e2e' : '#7fbf6a'} />
-        </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]}>
-          <ringGeometry args={[2.85, 3.0, 48]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
-        </mesh>
-        <group position={[-1.35, 0, 0]} rotation={[0, 0.9, 0]}>
-          {figure(battle.a, animA, 1)}
-        </group>
-        <group position={[1.35, 0, 0]} rotation={[0, -0.9, 0]}>
-          {figure(battle.b, animB, -1)}
-        </group>
-      </Canvas>
-    </div>
+    <group>
+      <BattleCamera />
+      <Backdrop kind={battle.kind} />
+      <StageLights half={4} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+        <circleGeometry args={[3.0, 48]} />
+        <meshToonMaterial color={battle.kind === 'boss' ? '#5d2e2e' : '#7fbf6a'} gradientMap={groundRamp} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[2.85, 3.0, 48]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.4} />
+      </mesh>
+      <group position={[-1.35, 0, 0]} rotation={[0, 0.9, 0]}>
+        {figure(battle.a, animA, 1)}
+      </group>
+      <group position={[1.35, 0, 0]} rotation={[0, -0.9, 0]}>
+        {figure(battle.b, animB, -1)}
+      </group>
+    </group>
   );
 }
 

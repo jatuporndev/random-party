@@ -1,9 +1,12 @@
-import { Html, OrbitControls, Outlines } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { Html, OrbitControls, PerspectiveCamera } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { MAPS, awaiting, battleOf, playerById, type BoardMap, type BoardSpace, type GameState, type Region } from '@rp/core';
 import { sfx } from '../audio';
+import { BoardLights } from '../render/Lighting';
+import { glowColor, groundRamp } from '../render/materials';
+import { CloudShadows, Clouds, SKY_HORIZON, SkyDome, Water } from '../render/Sky';
 import { useStore } from '../store';
 import { HeroFigure, type FigureAnim } from './Figures';
 
@@ -15,6 +18,22 @@ const REGION_GROUND: Record<Region, string> = {
   snow: '#eef5fb',
   volcano: '#6b3b33',
 };
+
+const GRASS_TOP = 0.03;
+const VOLCANO_BASE_TOP = 0.05;
+const REGION_TOP: Record<Region, number> = {
+  grassland: GRASS_TOP,
+  forest: 0.07,
+  desert: 0.09,
+  mountain: 0.11,
+  snow: 0.13,
+  volcano: 0.15,
+};
+const REGION_DISC = 0.02;
+const PATH_TOP = 0.17;
+const TILE_Y = 0.12;
+const TILE_TOP = TILE_Y + 0.09;
+const PAWN_Y = TILE_TOP + 0.01;
 
 const TILE_COLOR: Record<string, string> = {
   empty: '#f4ead5',
@@ -28,43 +47,39 @@ const TILE_COLOR: Record<string, string> = {
   boss: '#e63946',
 };
 
-const grad = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([110, 180, 255]), 3, 1, THREE.RedFormat);
-  t.minFilter = THREE.NearestFilter;
-  t.magFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
-})();
+const grad = groundRamp;
 
-function T({ color, outline = true, emissive }: { color: string; outline?: boolean; emissive?: string }) {
-  return (
-    <>
-      <meshToonMaterial color={color} gradientMap={grad} emissive={emissive ?? '#000'} emissiveIntensity={emissive ? 0.5 : 0} />
-      {outline && <Outlines thickness={0.02} color="#2a1b3d" />}
-    </>
-  );
+function T({ color, emissive, glow }: { color: string; emissive?: string; glow?: number }) {
+  return <meshToonMaterial color={color} gradientMap={grad} emissive={glow ? emissive ?? color : '#000'} emissiveIntensity={glow ?? 0} toneMapped={!glow} />;
 }
+
+const BoardActive = createContext(true);
 
 function rand(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-export function BoardView() {
+export function BoardScene({ active }: { active: boolean }) {
   const shown = useStore((s) => s.shown);
+  const [camera, setCamera] = useState<THREE.PerspectiveCamera | null>(null);
   if (!shown) return null;
   const map = MAPS[shown.settings.mapId];
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ position: [0, 16, 15], fov: 40 }} gl={{ antialias: true }}>
-      <color attach="background" args={['#9ad8ff']} />
-      <fog attach="fog" args={['#9ad8ff', 38, 70]} />
-      <hemisphereLight args={['#fff6e0', '#5f7fa8', 0.9]} />
-      <directionalLight position={[12, 22, 10]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-25} shadow-camera-right={25} shadow-camera-top={25} shadow-camera-bottom={-25} />
-      <World map={map} />
-      <Pawns map={map} />
-      <Destinations map={map} />
-      <CameraRig map={map} />
-    </Canvas>
+    <BoardActive.Provider value={active}>
+      <PerspectiveCamera ref={setCamera} makeDefault={active} position={[0, 16, 15]} fov={40} near={1} far={120} />
+      {active && <fog attach="fog" args={[SKY_HORIZON, 40, 95]} />}
+      <group visible={active}>
+        <SkyDome />
+        <BoardLights />
+        <Clouds />
+        <CloudShadows />
+        <World map={map} />
+        <Pawns map={map} />
+        <Destinations map={map} />
+      </group>
+      {camera && <CameraRig map={map} camera={camera} enabled={active} />}
+    </BoardActive.Provider>
   );
 }
 
@@ -85,24 +100,24 @@ function World({ map }: { map: BoardMap }) {
   const deco = useMemo(() => makeDeco(map), [map]);
   return (
     <group>
-      <Ocean />
+      <Water island={[21, 16.5]} />
       <mesh position={[0, -0.35, 0]} scale={[21, 1, 16.5]} receiveShadow>
         <cylinderGeometry args={[1, 1.04, 0.7, 64]} />
         <meshToonMaterial color="#e8d3a0" gradientMap={grad} />
       </mesh>
-      <mesh position={[0, -0.02, 0]} scale={[20, 1, 15.6]} receiveShadow>
+      <mesh position={[0, GRASS_TOP - 0.05, 0]} scale={[20, 1, 15.6]} receiveShadow>
         <cylinderGeometry args={[1, 1, 0.1, 64]} />
         <meshToonMaterial color={REGION_GROUND.grassland} gradientMap={grad} />
       </mesh>
-      <mesh position={[14.2, -0.02, -12]} scale={[5.5, 1, 4.5]} receiveShadow>
+      <mesh position={[14.2, VOLCANO_BASE_TOP - 0.05, -12]} scale={[5.5, 1, 4.5]} receiveShadow>
         <cylinderGeometry args={[1, 1.05, 0.1, 40]} />
         <meshToonMaterial color={REGION_GROUND.volcano} gradientMap={grad} />
       </mesh>
       {spaces
         .filter((s) => s.region !== 'grassland')
         .map((s) => (
-          <mesh key={`g${s.id}`} position={[s.x * 1.04, 0.035, s.z * 1.04]} receiveShadow>
-            <cylinderGeometry args={[2.6, 2.6, 0.02, 24]} />
+          <mesh key={`g${s.id}`} position={[s.x * 1.04, REGION_TOP[s.region] - REGION_DISC / 2, s.z * 1.04]} receiveShadow>
+            <cylinderGeometry args={[2.6, 2.6, REGION_DISC, 24]} />
             <meshToonMaterial color={REGION_GROUND[s.region]} gradientMap={grad} />
           </mesh>
         ))}
@@ -111,7 +126,7 @@ function World({ map }: { map: BoardMap }) {
         const dz = b.z - a.z;
         const len = Math.hypot(dx, dz);
         return (
-          <mesh key={`${a.id}-${b.id}`} position={[(a.x + b.x) / 2, 0.07, (a.z + b.z) / 2]} rotation={[0, -Math.atan2(dz, dx), 0]} receiveShadow>
+          <mesh key={`${a.id}-${b.id}`} position={[(a.x + b.x) / 2, PATH_TOP - 0.02, (a.z + b.z) / 2]} rotation={[0, -Math.atan2(dz, dx), 0]} receiveShadow>
             <boxGeometry args={[len, 0.04, 0.34]} />
             <meshToonMaterial color="#f7e7c1" gradientMap={grad} />
           </mesh>
@@ -125,34 +140,22 @@ function World({ map }: { map: BoardMap }) {
   );
 }
 
-function Ocean() {
-  const ref = useRef<THREE.Mesh>(null!);
-  useFrame(({ clock }) => {
-    ref.current.position.y = -0.55 + Math.sin(clock.elapsedTime * 0.8) * 0.04;
-  });
-  return (
-    <mesh ref={ref} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[160, 160]} />
-      <meshToonMaterial color="#4fb3e8" gradientMap={grad} />
-    </mesh>
-  );
-}
-
 function Tile({ space }: { space: BoardSpace }) {
+  const active = useContext(BoardActive);
   const color = TILE_COLOR[space.type];
   const big = space.type === 'town' || space.type === 'castle' || space.type === 'boss';
   return (
-    <group position={[space.x, 0.1, space.z]}>
+    <group position={[space.x, TILE_Y, space.z]}>
       <mesh castShadow receiveShadow>
         <cylinderGeometry args={[big ? 0.95 : 0.62, big ? 1.0 : 0.66, 0.18, big ? 8 : 24]} />
         <T color={color} />
       </mesh>
-      <mesh position={[0, 0.095, 0]}>
+      <mesh position={[0, 0.115, 0]}>
         <cylinderGeometry args={[big ? 0.78 : 0.48, big ? 0.78 : 0.48, 0.01, big ? 8 : 24]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.25} />
       </mesh>
       <TileProp space={space} />
-      {space.name && (
+      {space.name && active && (
         <Html position={[0, space.type === 'castle' ? 2.6 : 1.9, 0]} center distanceFactor={18} zIndexRange={[10, 0]}>
           <div className="tile-label">{space.name}</div>
         </Html>
@@ -267,7 +270,7 @@ function TileProp({ space }: { space: BoardSpace }) {
         <Spin speed={1.2} bob={0.12}>
           <mesh position={[0, 0.6, 0]} castShadow>
             <octahedronGeometry args={[0.22, 0]} />
-            <T color="#f8a5ff" emissive="#c56cf0" />
+            <T color="#f8a5ff" emissive="#c56cf0" glow={2.6} />
           </mesh>
         </Spin>
       );
@@ -291,12 +294,12 @@ function TileProp({ space }: { space: BoardSpace }) {
           </mesh>
           <mesh position={[0, 1.42, 0]}>
             <cylinderGeometry args={[0.28, 0.28, 0.05, 12]} />
-            <meshBasicMaterial color="#ff6d00" />
+            <meshBasicMaterial color={glowColor('#ff6d00', 3)} toneMapped={false} />
           </mesh>
           <Spin speed={0.5} bob={0.15}>
             <mesh position={[0, 2.0, 0]}>
               <icosahedronGeometry args={[0.18, 0]} />
-              <T color="#ff9100" emissive="#ff3d00" />
+              <T color="#ff9100" emissive="#ff3d00" glow={3} />
             </mesh>
           </Spin>
           <pointLight position={[0, 1.7, 0]} color="#ff6d00" intensity={4} distance={5} />
@@ -339,7 +342,8 @@ function makeDeco(map: BoardMap) {
 }
 
 function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s: number; v: number }) {
-  const pos: [number, number, number] = [x, 0.05, z];
+  const y = REGION_TOP[region];
+  const pos: [number, number, number] = [x, y, z];
   switch (region) {
     case 'forest':
     case 'grassland':
@@ -348,7 +352,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
           <group position={pos} scale={s * 0.8}>
             <mesh position={[0, 0.2, 0]} castShadow>
               <sphereGeometry args={[0.3, 10, 8]} />
-              <T color="#6cc04a" outline={false} />
+              <T color="#6cc04a" />
             </mesh>
             {v < 0.2 && (
               <mesh position={[0.15, 0.45, 0.1]}>
@@ -362,7 +366,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
         <group position={pos} scale={s}>
           <mesh position={[0, 0.25, 0]} castShadow>
             <cylinderGeometry args={[0.07, 0.1, 0.5, 6]} />
-            <T color="#7b5233" outline={false} />
+            <T color="#7b5233" />
           </mesh>
           {v > 0.5 ? (
             <mesh position={[0, 0.8, 0]} castShadow>
@@ -392,7 +396,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
           </mesh>
           <mesh position={[0, 1.08, 0]}>
             <coneGeometry args={[0.31, 0.36, 6]} />
-            <T color="#ffffff" outline={false} />
+            <T color="#ffffff" />
           </mesh>
         </group>
       );
@@ -401,7 +405,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
         <group position={pos} scale={s}>
           <mesh position={[0, 0.2, 0]} castShadow>
             <cylinderGeometry args={[0.06, 0.08, 0.4, 6]} />
-            <T color="#6d4c41" outline={false} />
+            <T color="#6d4c41" />
           </mesh>
           <mesh position={[0, 0.7, 0]} castShadow>
             <coneGeometry args={[0.42, 0.9, 8]} />
@@ -409,7 +413,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
           </mesh>
           <mesh position={[0, 0.95, 0]}>
             <coneGeometry args={[0.25, 0.4, 8]} />
-            <T color="#ffffff" outline={false} />
+            <T color="#ffffff" />
           </mesh>
         </group>
       );
@@ -426,9 +430,9 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
           </mesh>
         </group>
       ) : (
-        <mesh position={[x, 0.05, z]} scale={[s * 1.4, s * 0.35, s]} castShadow>
+        <mesh position={[x, y, z]} scale={[s * 1.4, s * 0.35, s]} castShadow>
           <sphereGeometry args={[0.5, 10, 8]} />
-          <T color="#e0b868" outline={false} />
+          <T color="#e0b868" />
         </mesh>
       );
     case 'volcano':
@@ -441,7 +445,7 @@ function Deco({ region, x, z, s, v }: { region: Region; x: number; z: number; s:
           {v > 0.6 && (
             <mesh position={[0.2, 0.05, 0.2]} rotation={[-Math.PI / 2, 0, 0]}>
               <circleGeometry args={[0.3, 12]} />
-              <meshBasicMaterial color="#ff6d00" />
+              <meshBasicMaterial color={glowColor('#ff6d00', 3)} toneMapped={false} />
             </mesh>
           )}
         </group>
@@ -466,16 +470,16 @@ export function pawnWorldPos(shown: GameState, map: BoardMap, playerId: string, 
     const a = map.spaces[chain[i]];
     const b = map.spaces[chain[Math.min(chain.length - 1, i + 1)]];
     const hop = Math.sin(f * Math.PI) * 0.45;
-    return new THREE.Vector3(a.x + (b.x - a.x) * f, 0.2 + hop, a.z + (b.z - a.z) * f);
+    return new THREE.Vector3(a.x + (b.x - a.x) * f, PAWN_Y + hop, a.z + (b.z - a.z) * f);
   }
   const same = shown.players.filter((o) => o.position === p.position);
   const s = map.spaces[p.position];
   if (s.type === 'town' || s.type === 'castle' || s.type === 'boss') {
     const k = same.indexOf(p);
-    return new THREE.Vector3(s.x + (k - (same.length - 1) / 2) * 0.55, 0.2, s.z + 1.05);
+    return new THREE.Vector3(s.x + (k - (same.length - 1) / 2) * 0.55, PAWN_Y, s.z + 1.05);
   }
   const [ox, oz] = slotOffset(same.indexOf(p), same.length);
-  return new THREE.Vector3(s.x + ox, 0.2, s.z + oz);
+  return new THREE.Vector3(s.x + ox, PAWN_Y, s.z + oz);
 }
 
 function Pawns({ map }: { map: BoardMap }) {
@@ -492,6 +496,7 @@ function Pawns({ map }: { map: BoardMap }) {
 function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) {
   const ref = useRef<THREE.Group>(null!);
   const ring = useRef<THREE.Mesh>(null!);
+  const active = useContext(BoardActive);
   const shown = useStore((s) => s.shown)!;
   const moving = useStore((s) => s.move?.playerId === id);
   const p = playerById(shown, id)!;
@@ -521,19 +526,15 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
           <meshBasicMaterial color={p.color} transparent opacity={0.9} />
         </mesh>
       )}
-      <mesh position={[0, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.3, 20]} />
-        <meshBasicMaterial color="#000" transparent opacity={0.25} />
-      </mesh>
       <group scale={p.skipTurns > 0 ? 0.75 : 1}>
         <HeroFigure classId={p.classId} color={p.color} variant={index} anim={anim} scale={1.05} />
       </group>
-      {inBattle && (
+      {inBattle && active && (
         <Html position={[0, 1.7, 0]} center distanceFactor={14} zIndexRange={[10, 0]}>
           <div className="pawn-tag battle">⚔️</div>
         </Html>
       )}
-      {p.skipTurns > 0 && (
+      {p.skipTurns > 0 && active && (
         <Html position={[0, 1.6, 0]} center distanceFactor={14} zIndexRange={[10, 0]}>
           <div className="pawn-tag">💤 {p.skipTurns}</div>
         </Html>
@@ -579,7 +580,7 @@ function Destinations({ map }: { map: BoardMap }) {
       {path.slice(0, -1).map((id, i) => {
         const s = map.spaces[id];
         return (
-          <mesh key={`${id}${i}`} position={[s.x, 0.32, s.z]}>
+          <mesh key={`${id}${i}`} position={[s.x, TILE_TOP + 0.13, s.z]}>
             <sphereGeometry args={[0.12, 10, 10]} />
             <meshBasicMaterial color={cur.color} />
           </mesh>
@@ -592,12 +593,12 @@ function Destinations({ map }: { map: BoardMap }) {
 function DestMarker({ x, z, color, hovered, onOver, onOut, onClick }: { x: number; z: number; color: string; hovered: boolean; onOver: () => void; onOut: () => void; onClick: () => void }) {
   const ref = useRef<THREE.Group>(null!);
   useFrame(({ clock }) => {
-    ref.current.position.y = 0.3 + Math.sin(clock.elapsedTime * 5) * 0.08;
+    ref.current.position.y = TILE_TOP + 0.1 + Math.sin(clock.elapsedTime * 5) * 0.08;
     ref.current.rotation.y = clock.elapsedTime * 1.5;
   });
   return (
     <group position={[x, 0, z]}>
-      <mesh position={[0, 0.22, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerOver={(e) => (e.stopPropagation(), onOver())} onPointerOut={onOut} onClick={(e) => (e.stopPropagation(), onClick())}>
+      <mesh position={[0, TILE_TOP + 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} onPointerOver={(e) => (e.stopPropagation(), onOver())} onPointerOut={onOut} onClick={(e) => (e.stopPropagation(), onClick())}>
         <circleGeometry args={[0.85, 24]} />
         <meshBasicMaterial color={color} transparent opacity={hovered ? 0.55 : 0.3} />
       </mesh>
@@ -611,14 +612,13 @@ function DestMarker({ x, z, color, hovered, onOver, onOut, onClick }: { x: numbe
   );
 }
 
-function CameraRig({ map }: { map: BoardMap }) {
+function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.PerspectiveCamera; enabled: boolean }) {
   const controls = useRef<any>(null);
-  const { camera } = useThree();
   const focus = useRef(new THREE.Vector3());
   useFrame(() => {
     const st = useStore.getState();
     const shown = st.shown;
-    if (!shown || !controls.current) return;
+    if (!shown || !controls.current || !enabled) return;
     const cur = shown.players[shown.current];
     const moveTarget = st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
     focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
@@ -628,5 +628,5 @@ function CameraRig({ map }: { map: BoardMap }) {
     camera.position.add(delta);
     controls.current.update();
   });
-  return <OrbitControls ref={controls} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.45} maxPolarAngle={1.05} enableDamping />;
+  return <OrbitControls ref={controls} camera={camera} enabled={enabled} makeDefault enablePan={false} minDistance={9} maxDistance={34} minPolarAngle={0.45} maxPolarAngle={1.05} enableDamping />;
 }

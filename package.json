@@ -2,11 +2,18 @@
   "name": "random-party",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "npm run dev -w @rp/client",
     "build": "npm run build -w @rp/core && npm run build -w @rp/client",
-    "test": "npm run test -w @rp/core",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "test": "npm run test -w @rp/core && npm run test -w @rp/client",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "shots": "node tools/shots.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
   }
 }

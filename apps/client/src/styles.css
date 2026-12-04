@@ -8,7 +8,9 @@
   --bad: #ff4d6d;
   --gold: #ffc93c;
   --shadow: 0 6px 0 rgba(42, 27, 61, 0.25), 0 12px 30px rgba(42, 27, 61, 0.25);
-  font-family: 'Fredoka', system-ui, sans-serif;
+  --font-body: 'Fredoka', 'Mitr', system-ui, sans-serif;
+  --font-display: 'Lilita One', 'Mitr', 'Fredoka', sans-serif;
+  font-family: var(--font-body);
   color: var(--ink);
 }
 
@@ -144,6 +146,15 @@ kbd {
   gap: 4px;
 }
 
+.gl-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.gl-layer.battle {
+  z-index: 99;
+}
 .menu-screen {
   height: 100%;
   display: flex;
@@ -350,10 +361,6 @@ kbd {
   background: linear-gradient(90deg, #ffb347, var(--accent));
 }
 
-.board-layer {
-  position: absolute;
-  inset: 0;
-}
 .hud {
   position: absolute;
   inset: 0;
@@ -950,21 +957,6 @@ span.legendary {
     clip-path: circle(80% at 50% 50%);
   }
 }
-.battle-bg {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 60%, #ffe8b0 0%, #ff9d6c 45%, #6b3fa0 100%);
-}
-.boss .battle-bg {
-  background: radial-gradient(ellipse at 50% 60%, #ffb36b 0%, #b3261e 45%, #1d0b1f 100%);
-}
-.pvp .battle-bg {
-  background: radial-gradient(ellipse at 50% 60%, #d0f0ff 0%, #6bb7ff 45%, #2a1b6d 100%);
-}
-.battle-stage {
-  position: absolute;
-  inset: 8% 0 26% 0;
-}
 .battle-head {
   position: absolute;
   top: 14px;
@@ -1427,8 +1419,13 @@ span.legendary {
   border-radius: 22px;
   overflow: hidden;
 }
+.gallery-view {
+  position: absolute;
+  inset: 0;
+}
 .gallery-controls {
   position: absolute;
+  z-index: 2;
   bottom: 10px;
   left: 0;
   right: 0;

@@ -1,8 +1,9 @@
-import { Canvas } from '@react-three/fiber';
 import { useState } from 'react';
 import { CLASSES, CLASS_ORDER, ITEMS, MAPS, SKILLS, PLAYER_COLORS, scoreOf, equippedStats, type PlayerState } from '@rp/core';
 import { applyVolumes, playMusic, sfx, unlockAudio } from '../audio';
 import { continueLocalGame, hasSave, quitLocalGame, startLocalGame } from '../host/localHost';
+import { QUALITY_TIERS } from '../render/quality';
+import { PreviewCamera, PreviewView, ShadowCatcher } from '../render/Stage';
 import { HeroFigure } from '../scene/Figures';
 import { useStore } from '../store';
 
@@ -17,17 +18,15 @@ export function MainMenu() {
   };
   return (
     <div className="menu-screen">
-      <div className="menu-hero">
-        <Canvas camera={{ position: [0, 1.2, 4.2], fov: 35 }}>
-          <hemisphereLight args={['#fff6e0', '#5f7fa8', 1.1]} />
-          <directionalLight position={[3, 5, 4]} intensity={1.4} />
-          {['warrior', 'mage', 'thief', 'cleric', 'archer', 'knight'].map((c, i) => (
-            <group key={c} position={[(i - 2.5) * 0.85, -0.6 + Math.abs(i - 2.5) * 0.04, -Math.abs(i - 2.5) * 0.25]} rotation={[0, (2.5 - i) * 0.12, 0]}>
-              <HeroFigure classId={c} color={PLAYER_COLORS[i % 4]} variant={i} anim={{ kind: 'idle', t0: 0 }} />
-            </group>
-          ))}
-        </Canvas>
-      </div>
+      <PreviewView className="menu-hero" light={[3, 5, 4]}>
+        <PreviewCamera position={[0, 1.2, 4.2]} fov={35} />
+        <ShadowCatcher y={-0.6} size={10} />
+        {['warrior', 'mage', 'thief', 'cleric', 'archer', 'knight'].map((c, i) => (
+          <group key={c} position={[(i - 2.5) * 0.85, -0.6 + Math.abs(i - 2.5) * 0.04, -Math.abs(i - 2.5) * 0.25]} rotation={[0, (2.5 - i) * 0.12, 0]}>
+            <HeroFigure classId={c} color={PLAYER_COLORS[i % 4]} variant={i} anim={{ kind: 'idle', t0: 0 }} />
+          </group>
+        ))}
+      </PreviewView>
       <h1 className="logo">
         <span>RANDOM</span>
         <span className="logo-2">PARTY</span>
@@ -145,15 +144,11 @@ export function Setup() {
           ))}
         </div>
         <div className="class-pick">
-          <div className="class-preview">
-            <Canvas camera={{ position: [0, 0.75, 3.4], fov: 30 }} onCreated={({ camera }) => camera.lookAt(0, 0.55, 0)}>
-              <hemisphereLight args={['#fff6e0', '#5f7fa8', 1.1]} />
-              <directionalLight position={[2, 4, 3]} intensity={1.3} />
-              <group position={[0, 0, 0]}>
-                <HeroFigure classId={cls.id} color={PLAYER_COLORS[sel]} variant={sel} anim={{ kind: 'victory', t0: 0 }} />
-              </group>
-            </Canvas>
-          </div>
+          <PreviewView className="class-preview" light={[2, 4, 3]}>
+            <PreviewCamera position={[0, 0.75, 3.4]} fov={30} target={[0, 0.55, 0]} />
+            <ShadowCatcher />
+            <HeroFigure classId={cls.id} color={PLAYER_COLORS[sel]} variant={sel} anim={{ kind: 'victory', t0: 0 }} />
+          </PreviewView>
           <div className="class-info">
             <h3 style={{ color: cls.color }}>{cls.name}</h3>
             <p className="muted">{cls.tagline}</p>
@@ -233,6 +228,16 @@ export function SettingsPanel() {
           ))}
         </div>
       </label>
+      <label className="setting">
+        Graphics quality
+        <div className="seg">
+          {QUALITY_TIERS.map((q) => (
+            <button key={q} className={settings.quality === q ? 'on' : ''} onClick={() => (set({ qualityCap: null }), upd({ quality: q }))}>
+              {q[0].toUpperCase() + q.slice(1)}
+            </button>
+          ))}
+        </div>
+      </label>
       <button className="btn primary" onClick={() => set({ modal: null })}>
         Done
       </button>
@@ -308,15 +313,13 @@ function ResultCard({ p, rank, score }: { p: PlayerState; rank: number; score: n
   return (
     <div className={`result-card r${rank}`} style={{ borderColor: p.color }}>
       <div className="rank">{['🥇', '🥈', '🥉', '4th'][rank]}</div>
-      <div className="result-fig">
-        <Canvas camera={{ position: [0, 0.9, 2.4], fov: 32 }}>
-          <hemisphereLight args={['#fff6e0', '#5f7fa8', 1.1]} />
-          <directionalLight position={[2, 4, 3]} intensity={1.3} />
-          <group position={[0, -0.55, 0]}>
-            <HeroFigure classId={p.classId} color={p.color} variant={+p.id.slice(1) - 1} anim={{ kind: rank === 0 ? 'victory' : 'idle', t0: 0 }} />
-          </group>
-        </Canvas>
-      </div>
+      <PreviewView className="result-fig" light={[2, 4, 3]}>
+        <PreviewCamera position={[0, 0.9, 2.4]} fov={32} />
+        <group position={[0, -0.55, 0]}>
+          <ShadowCatcher />
+          <HeroFigure classId={p.classId} color={p.color} variant={+p.id.slice(1) - 1} anim={{ kind: rank === 0 ? 'victory' : 'idle', t0: 0 }} />
+        </group>
+      </PreviewView>
       <h3 style={{ color: p.color }}>{p.name}</h3>
       <div className="muted">
         Lv {p.level} {CLASSES[p.classId].name}

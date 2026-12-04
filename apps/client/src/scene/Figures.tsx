@@ -1,29 +1,42 @@
 import { Outlines } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { MonsterDef } from '@rp/core';
+import { INK, addFresnelRim, fresnelRimKey, glowColor, toonRamp, useMeshOutlines } from '../render/materials';
 
 export type FigureAnim = { kind: 'idle' | 'attack' | 'hit' | 'cast' | 'defend' | 'ko' | 'walk' | 'victory'; t0: number };
 
-const gradient = (() => {
-  const data = new Uint8Array([90, 160, 255]);
-  const t = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
-  t.minFilter = THREE.NearestFilter;
-  t.magFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
-})();
+const gradient = toonRamp([90, 160, 255]);
 
-const OUTLINE = '#2a1b3d';
-
-function Toon({ color, emissive, outline = true, thickness = 0.025 }: { color: string; emissive?: string; outline?: boolean; thickness?: number }) {
+function Toon({ color, emissive, glow, outline = true, thickness = 0.025 }: { color: string; emissive?: string; glow?: number; outline?: boolean; thickness?: number }) {
+  const meshOutlines = useMeshOutlines();
+  const lit = emissive ?? (glow ? color : undefined);
   return (
     <>
-      <meshToonMaterial color={color} gradientMap={gradient} emissive={emissive ?? '#000000'} emissiveIntensity={emissive ? 0.6 : 0} />
-      {outline && <Outlines thickness={thickness} color={OUTLINE} />}
+      <meshToonMaterial
+        color={color}
+        gradientMap={gradient}
+        emissive={lit ?? '#000000'}
+        emissiveIntensity={glow ?? (lit ? 0.6 : 0)}
+        toneMapped={!glow}
+        onBeforeCompile={addFresnelRim}
+        customProgramCacheKey={fresnelRimKey}
+      />
+      {outline && meshOutlines && <Outlines thickness={thickness} color={INK} />}
     </>
   );
+}
+
+function useCastShadows(root: RefObject<THREE.Object3D>) {
+  useLayoutEffect(() => {
+    root.current?.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mat = mesh.material as THREE.Material;
+      mesh.castShadow = !(mat as THREE.ShaderMaterial).isShaderMaterial && !mat.transparent;
+    });
+  });
 }
 
 function Eyes({ y, z, spread = 0.09, size = 0.045, color = '#1d1230' }: { y: number; z: number; spread?: number; size?: number; color?: string }) {
@@ -45,7 +58,7 @@ function Eyes({ y, z, spread = 0.09, size = 0.045, color = '#1d1230' }: { y: num
   );
 }
 
-function useAnim(anim: FigureAnim | undefined, root: React.RefObject<THREE.Group>, facing = 1, bobScale = 1) {
+function useAnim(anim: FigureAnim | undefined, root: RefObject<THREE.Group>, facing = 1, bobScale = 1) {
   useFrame(({ clock }) => {
     const g = root.current;
     if (!g) return;
@@ -109,12 +122,14 @@ const HAIR = ['#5a3825', '#f4d03f', '#c0392b', '#1b1b2f', '#ecf0f1', '#8e44ad'];
 
 export function HeroFigure({ classId, color, variant = 0, anim, facing = 1, scale = 1 }: { classId: string; color: string; variant?: number; anim?: FigureAnim; facing?: number; scale?: number }) {
   const root = useRef<THREE.Group>(null!);
+  const shell = useRef<THREE.Group>(null!);
   useAnim(anim, root, facing);
+  useCastShadows(shell);
   const skin = SKIN[variant % SKIN.length];
   const hair = HAIR[(variant * 2 + 1) % HAIR.length];
   const outfit = CLASS_LOOK[classId] ?? CLASS_LOOK.warrior;
   return (
-    <group scale={scale}>
+    <group ref={shell} scale={scale}>
       <group ref={root}>
         <mesh position={[-0.1, 0.14, 0]}>
           <capsuleGeometry args={[0.075, 0.12, 4, 10]} />
@@ -239,7 +254,7 @@ const CLASS_LOOK: Record<string, { body: string; boots: string; belt: string; ha
         </mesh>
         <mesh position={[0, 0.6, 0]}>
           <icosahedronGeometry args={[0.08, 0]} />
-          <Toon color="#7df9ff" emissive="#2ad4ff" thickness={0.015} />
+          <Toon color="#7df9ff" emissive="#2ad4ff" glow={2.6} thickness={0.015} />
         </mesh>
       </group>
     ),
@@ -386,11 +401,13 @@ const CLASS_LOOK: Record<string, { body: string; boots: string; belt: string; ha
 
 export function MonsterFigure({ monster, anim, facing = -1, scale = 1 }: { monster: MonsterDef; anim?: FigureAnim; facing?: number; scale?: number }) {
   const root = useRef<THREE.Group>(null!);
+  const shell = useRef<THREE.Group>(null!);
   useAnim(anim, root, facing, monster.look.shape === 'slime' ? 3 : 1);
+  useCastShadows(shell);
   const s = monster.look.scale * scale;
   const body = useMemo(() => buildMonster(monster), [monster]);
   return (
-    <group scale={s}>
+    <group ref={shell} scale={s}>
       <group ref={root}>{body}</group>
     </group>
   );
@@ -710,16 +727,16 @@ function buildMonster(m: MonsterDef): ReactNode {
           <group position={[0, 0.6, 0]}>
             <mesh scale={[1, 1.3, 1]}>
               <sphereGeometry args={[0.3, 20, 20]} />
-              <Toon color={body} emissive={body} />
+              <Toon color={body} emissive={body} glow={1.6} />
             </mesh>
             <mesh position={[0, 0.42, 0]}>
               <coneGeometry args={[0.2, 0.45, 12]} />
-              <Toon color={accent} emissive={accent} />
+              <Toon color={accent} emissive={accent} glow={2.2} />
             </mesh>
             {[0, 1, 2, 3].map((i) => (
               <mesh key={i} position={[Math.cos(i * 1.57) * 0.45, Math.sin(i * 2) * 0.1, Math.sin(i * 1.57) * 0.45]}>
                 <octahedronGeometry args={[0.06, 0]} />
-                <meshBasicMaterial color={accent} />
+                <meshBasicMaterial color={glowColor(accent, 2.5)} toneMapped={false} />
               </mesh>
             ))}
             <Eyes y={0.02} z={0.28} spread={0.1} size={0.055} color="#2a1b3d" />
@@ -829,7 +846,7 @@ function buildMonster(m: MonsterDef): ReactNode {
           </mesh>
           <mesh position={[0, 0.5, 0.42]} scale={[1, 0.8, 0.4]}>
             <sphereGeometry args={[0.28, 16, 16]} />
-            <Toon color={accent} emissive={accent} />
+            <Toon color={accent} emissive={accent} glow={3} />
           </mesh>
           {[-1, 1].map((s) => (
             <group key={s}>
@@ -868,7 +885,7 @@ function buildMonster(m: MonsterDef): ReactNode {
           {[[-0.3, 0.95, -0.1], [0.32, 0.9, -0.05], [0, 1.0, -0.3]].map(([x, y, z], i) => (
             <mesh key={i} position={[x, y, z]}>
               <coneGeometry args={[0.08, 0.3, 5]} />
-              <Toon color="#ff6f00" emissive="#ff3d00" />
+              <Toon color="#ff6f00" emissive="#ff3d00" glow={2.4} />
             </mesh>
           ))}
           <pointLight position={[0, 0.5, 0.8]} color="#ff7b00" intensity={3} distance={3} />

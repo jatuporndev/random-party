@@ -1,4 +1,4 @@
-import { BoardView } from './scene/Board';
+import { GlStage } from './render/Stage';
 import { useStore } from './store';
 import { BattleOverlay } from './ui/Battle';
 import { Gallery } from './ui/Gallery';
@@ -11,13 +11,11 @@ export function App() {
   const set = useStore((s) => s.set);
   return (
     <div className="app">
+      <GlStage />
       {screen === 'menu' && <MainMenu />}
       {screen === 'setup' && <Setup />}
       {screen === 'game' && (
         <>
-          <div className="board-layer">
-            <BoardView />
-          </div>
           <Hud />
           <BattleOverlay />
         </>

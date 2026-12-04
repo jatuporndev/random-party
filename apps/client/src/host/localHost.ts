@@ -13,23 +13,35 @@ import {
   type NewGameOptions,
 } from '@rp/core';
 import { playMusic, sfx } from '../audio';
+import { startTimelineTicker, timeline } from '../present/timeline';
 import { useStore } from '../store';
 
 const SAVE_KEY = 'rp.save.v1';
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms / useStore.getState().settings.speed));
+
+function devSeed(): number | null {
+  if (!import.meta.env.DEV) return null;
+  const v = new URLSearchParams(location.search).get('seed');
+  return v ? Number(v) >>> 0 : null;
+}
+const seedOr = (fallback: () => number) => devSeed() ?? fallback();
+function wait(ms: number) {
+  timeline.speed = useStore.getState().settings.speed;
+  return timeline.wait(ms);
+}
+let stopTicker: (() => void) | null = null;
 
 let state: GameState | null = null;
 let queue: { events: GameEvent[]; state: GameState }[] = [];
 let presenting = false;
-let aiSeed = randomSeed();
-let aiTimer: number | null = null;
+let aiSeed = seedOr(randomSeed);
+let aiToken = 0;
 
 export function hasSave(): boolean {
   return !!localStorage.getItem(SAVE_KEY);
 }
 
 export function startLocalGame(opts: Omit<NewGameOptions, 'seed'>) {
-  const s = createGame({ ...opts, seed: randomSeed() });
+  const s = createGame({ ...opts, seed: seedOr(randomSeed) });
   load(s);
 }
 
@@ -48,16 +60,19 @@ export function continueLocalGame(): boolean {
 export function quitLocalGame() {
   state = null;
   queue = [];
-  if (aiTimer) window.clearTimeout(aiTimer);
+  aiToken++;
+  timeline.cancel();
   useStore.getState().set({ shown: null, busy: false, move: null, pres: { fx: [] }, modal: null, handoff: null });
   playMusic('menu');
 }
 
 function load(s: GameState) {
+  timeline.cancel();
+  stopTicker ??= startTimelineTicker();
   state = s;
   queue = [];
   presenting = false;
-  aiSeed = randomSeed();
+  aiSeed = seedOr(randomSeed);
   const store = useStore.getState();
   store.set({
     shown: s,
@@ -97,11 +112,19 @@ export function dispatch(playerId: string, action: GameAction) {
 async function pump() {
   if (presenting) return;
   presenting = true;
+  const alive = timeline.token();
   const store = useStore.getState();
   store.set({ busy: true });
   while (queue.length) {
     const item = queue.shift()!;
-    for (const e of item.events) await present(e, item.state);
+    for (const e of item.events) {
+      if (!alive()) break;
+      await present(e, item.state);
+    }
+    if (!alive()) {
+      presenting = false;
+      return;
+    }
     useStore.getState().set({ shown: item.state });
     if (item.state.phase === 'gameOver') {
       await wait(1200);
@@ -111,20 +134,25 @@ async function pump() {
   }
   useStore.getState().set({ busy: false });
   presenting = false;
+  timeline.endSkip();
   scheduleAi();
 }
 
 function scheduleAi() {
-  if (aiTimer) window.clearTimeout(aiTimer);
+  const token = ++aiToken;
   if (!state || presenting || state.phase === 'gameOver') return;
   const step = nextAiStep(state, aiSeed);
   if (!step) return;
   const quick = step.action.type === 'OFFENSE' || step.action.type === 'DEFENSE' || step.action.type === 'BUY' || step.action.type === 'EQUIP';
-  aiTimer = window.setTimeout(() => {
-    if (!state) return;
+  void wait(quick ? 350 : 650).then(() => {
+    if (token !== aiToken || !state || presenting) return;
     const again = nextAiStep(state, aiSeed);
     if (again) dispatch(again.playerId, again.action);
-  }, (quick ? 350 : 650) / useStore.getState().settings.speed);
+  });
+}
+
+export function skipPresentation() {
+  if (presenting) timeline.skip();
 }
 
 export function humanAwaiting(s: GameState) {

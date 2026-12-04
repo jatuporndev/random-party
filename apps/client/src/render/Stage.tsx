@@ -1,0 +1,83 @@
+import { PerformanceMonitor, PerspectiveCamera, View } from '@react-three/drei';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import * as THREE from 'three';
+import { BoardScene } from '../scene/Board';
+import { useStore } from '../store';
+import { BattleScene, useShownBattle } from '../ui/Battle';
+import { Effects } from './Effects';
+import { StageLights } from './Lighting';
+import { MeshOutlineContext } from './materials';
+import { effectiveTier, lowerTier, useQuality } from './quality';
+
+export const VIEW_INDEX = 2;
+
+function MainPass({ composer }: { composer: boolean }) {
+  useFrame(({ gl, size }) => {
+    gl.setScissorTest(false);
+    gl.setViewport(0, 0, size.width, size.height);
+  }, 0);
+  useFrame(({ gl, scene, camera }) => {
+    if (!composer) gl.render(scene, camera);
+  }, 1);
+  return null;
+}
+
+function AutoQuality() {
+  const chosen = useStore((s) => s.settings.quality);
+  const cap = useStore((s) => s.qualityCap);
+  const set = useStore((s) => s.set);
+  const tier = effectiveTier(chosen, cap);
+  if (tier === 'low' || (typeof navigator !== 'undefined' && navigator.webdriver)) return null;
+  return <PerformanceMonitor key={tier} ms={300} iterations={10} threshold={0.9} flipflops={3} bounds={() => [50, Infinity]} onDecline={() => set({ qualityCap: lowerTier(tier) })} />;
+}
+
+export function GlStage() {
+  const screen = useStore((s) => s.screen);
+  const q = useQuality();
+  const battle = useShownBattle();
+  const game = screen === 'game';
+  const inBattle = game && !!battle;
+  return (
+    <div className={inBattle ? 'gl-layer battle' : 'gl-layer'}>
+      <Canvas shadows="soft" dpr={q.dpr} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }} style={{ pointerEvents: game ? 'auto' : 'none' }}>
+        <AutoQuality />
+        <MeshOutlineContext.Provider value={q.outline === 'mesh'}>
+          {game && <BoardScene active={!inBattle} />}
+          {inBattle && battle && <BattleScene battle={battle} />}
+        </MeshOutlineContext.Provider>
+        <MainPass composer={game && q.post} />
+        {game && <Effects key={inBattle ? 'battle' : 'board'} fade={inBattle ? [12, 30] : [30, 60]} />}
+        <MeshOutlineContext.Provider value>
+          <View.Port />
+        </MeshOutlineContext.Provider>
+      </Canvas>
+    </div>
+  );
+}
+
+export function PreviewCamera({ position, fov, target = [0, 0, 0] }: { position: [number, number, number]; fov: number; target?: [number, number, number] }) {
+  const ref = useRef<THREE.PerspectiveCamera>(null!);
+  useLayoutEffect(() => {
+    ref.current.lookAt(...target);
+  }, [target[0], target[1], target[2], position[0], position[1], position[2]]);
+  return <PerspectiveCamera ref={ref} makeDefault position={position} fov={fov} near={0.1} far={60} />;
+}
+
+export function ShadowCatcher({ y = 0, size = 8, opacity = 0.28 }: { y?: number; size?: number; opacity?: number }) {
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, y, 0]} receiveShadow>
+      <planeGeometry args={[size, size]} />
+      <shadowMaterial transparent opacity={opacity} color="#2a1b3d" />
+    </mesh>
+  );
+}
+
+export function PreviewView({ className, children, light = [2, 6, 4] }: { className: string; children: ReactNode; light?: [number, number, number] }) {
+  return (
+    <View className={className} index={VIEW_INDEX}>
+      <StageLights position={light} half={4} />
+      {children}
+    </View>
+  );
+}

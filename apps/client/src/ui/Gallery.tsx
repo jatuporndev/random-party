@@ -1,7 +1,8 @@
-import { Canvas } from '@react-three/fiber';
 import { useState } from 'react';
 import { CLASSES, CLASS_ORDER, MONSTERS, PLAYER_COLORS, SKILLS, type MonsterDef } from '@rp/core';
 import { sfx } from '../audio';
+import { groundRamp } from '../render/materials';
+import { PreviewCamera, PreviewView } from '../render/Stage';
 import { HeroFigure, MonsterFigure, type FigureAnim } from '../scene/Figures';
 import { useStore } from '../store';
 import { StatBars } from './Menus';
@@ -22,6 +23,7 @@ export function Gallery() {
   };
   const m: MonsterDef | undefined = sel.kind === 'monster' ? MONSTERS[sel.id] : undefined;
   const c = sel.kind === 'hero' ? CLASSES[sel.id] : undefined;
+  const boss = m?.category === 'boss';
   return (
     <div className="gallery-screen">
       <header className="setup-head">
@@ -46,21 +48,20 @@ export function Gallery() {
           ))}
         </div>
         <div className="gallery-stage">
-          <Canvas key={m?.category === 'boss' ? 'boss' : 'unit'} shadows camera={{ position: [0, m?.category === 'boss' ? 2.4 : 1.4, m?.category === 'boss' ? 8 : 4.2], fov: 32 }} onCreated={({ camera }) => camera.lookAt(0, m?.category === 'boss' ? 1.1 : 0.6, 0)}>
-            <hemisphereLight args={['#fff6e0', '#5f7fa8', 1.1]} />
-            <directionalLight position={[3, 6, 4]} intensity={1.4} castShadow />
+          <PreviewView className="gallery-view" light={[3, 6, 4]}>
+            <PreviewCamera key={boss ? 'boss' : 'unit'} position={[0, boss ? 2.4 : 1.4, boss ? 8 : 4.2]} fov={32} target={[0, boss ? 1.1 : 0.6, 0]} />
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
               <circleGeometry args={[2.2, 40]} />
-              <meshToonMaterial color="#8fd16a" />
+              <meshToonMaterial color="#8fd16a" gradientMap={groundRamp} />
             </mesh>
             <group rotation={[0, (turn * Math.PI) / 4, 0]}>
               {sel.kind === 'hero' ? (
                 <HeroFigure classId={sel.id} color={PLAYER_COLORS[0]} anim={anim} scale={1.4} />
               ) : (
-                <MonsterFigure monster={m!} anim={anim} facing={1} scale={m!.category === 'boss' ? 1 : 1.5} />
+                <MonsterFigure monster={m!} anim={anim} facing={1} scale={boss ? 1 : 1.5} />
               )}
             </group>
-          </Canvas>
+          </PreviewView>
           <div className="gallery-controls">
             <div className="row">
               {ANIMS.map((a) => (

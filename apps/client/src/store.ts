@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { BattleState, GameAction, GameEvent, GameState } from '@rp/core';
+import type { QualityTier } from './render/quality';
 
 export type Screen = 'menu' | 'setup' | 'game' | 'results' | 'gallery';
 
@@ -7,6 +8,7 @@ export interface Settings {
   music: number;
   sfx: number;
   speed: number;
+  quality: QualityTier;
 }
 
 export interface Banner {
@@ -53,6 +55,7 @@ interface Store {
   statusPlayer: string | null;
   handoff: string | null;
   settings: Settings;
+  qualityCap: QualityTier | null;
   dispatch: (playerId: string, action: GameAction) => void;
   setScreen: (s: Screen) => void;
   set: (p: Partial<Store>) => void;
@@ -60,11 +63,13 @@ interface Store {
   setPres: (p: Partial<Presentation>) => void;
 }
 
+const DEFAULT_SETTINGS: Settings = { music: 0.35, sfx: 0.7, speed: 1, quality: 'medium' };
+
 const savedSettings = (): Settings => {
   try {
-    return { music: 0.35, sfx: 0.7, speed: 1, ...JSON.parse(localStorage.getItem('rp.settings') ?? '{}') };
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem('rp.settings') ?? '{}') };
   } catch {
-    return { music: 0.35, sfx: 0.7, speed: 1 };
+    return DEFAULT_SETTINGS;
   }
 };
 
@@ -83,6 +88,7 @@ export const useStore = create<Store>((set, get) => ({
   statusPlayer: null,
   handoff: null,
   settings: savedSettings(),
+  qualityCap: null,
   dispatch: () => undefined,
   setScreen: (screen) => set({ screen }),
   set: (p) => {
