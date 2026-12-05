@@ -39,6 +39,12 @@ const STEP_MS = 300;
 
 function wait(ms: number) {
   timeline.speed = useStore.getState().settings.speed * PACE;
+  timeline.boost = 1;
+  return timeline.wait(ms);
+}
+
+function bwait(ms: number) {
+  timeline.speed = useStore.getState().settings.speed * PACE;
   timeline.boost = battleMode === 'short' ? 3 : 1;
   if (battleMode === 'skip') return Promise.resolve();
   return timeline.wait(ms);
@@ -260,7 +266,6 @@ async function present(e: GameEvent, final: GameState) {
       const p = playerById(final, e.playerId);
       if (!p) return;
       sfx.turn();
-      st.pushBanner({ title: t('hud.turn', { name: p.name }), text: t('banner.round', { n: e.round }), tone: 'info' });
       await wait(500);
       return;
     }
@@ -276,13 +281,12 @@ async function present(e: GameEvent, final: GameState) {
     case 'moved': {
       const shown = st.shown!;
       const from = playerById(shown, e.playerId)!.position;
-      const stepMs = STEP_MS / (st.settings.speed * PACE);
-      st.set({ move: { playerId: e.playerId, path: e.path, from, start: performance.now(), stepMs } });
+      st.set({ move: { playerId: e.playerId, path: e.path, from, start: timeline.time, stepMs: STEP_MS } });
       for (let i = 0; i < e.path.length; i++) {
         await wait(STEP_MS);
         sfx.step(mapOf(shown).spaces[e.path[i]]?.region);
       }
-      await wait(120);
+      await wait(380);
       st.set({ move: null, shown: { ...shown, players: shown.players.map((p) => (p.id === e.playerId ? { ...p, position: e.path[e.path.length - 1] } : p)) } });
       st.setPres({ dice: undefined });
       return;
@@ -294,7 +298,7 @@ async function present(e: GameEvent, final: GameState) {
       st.setPres({ battle: e.battle, battleResult: undefined, fx: [], reveal: undefined });
       playMusic(e.battle.kind === 'boss' ? 'boss' : 'battle');
       sfx.card();
-      await wait(900);
+      await bwait(900);
       return;
     }
     case 'initiative': {
@@ -306,10 +310,10 @@ async function present(e: GameEvent, final: GameState) {
         b.phase = 'command';
         st.setPres({ battle: b, flip: { first: e.first, picked: e.picked, name: b[e.first].name } });
         sfx.card();
-        await wait(450);
+        await bwait(450);
         sfx.first();
       }
-      await wait(1100);
+      await bwait(1100);
       st.setPres({ flip: undefined });
       return;
     }
@@ -327,7 +331,7 @@ async function present(e: GameEvent, final: GameState) {
       const defSide = atkSide === 'a' ? 'b' : 'a';
       st.setPres({ reveal: { offense: r.offense, defense: r.defense, attacker: atkSide } });
       sfx.card();
-      await wait(1000);
+      await bwait(1000);
       const fx: import('../store').BattleFx[] = [];
       let id = Date.now();
       if (r.gaveUp) {
@@ -352,12 +356,12 @@ async function present(e: GameEvent, final: GameState) {
       b.history = [...b.history, r];
       st.setPres({ battle: b, fx, reveal: undefined });
       const impact = IMPACT_AT[r.offense] * 1000;
-      await wait(1300 + impact);
+      await bwait(1300 + impact);
       st.setPres({ fx: [] });
       const live = final.battles.find((x) => x.id === b.id);
       if (live && live.phase === 'paused') {
         st.pushBanner({ title: t('banner.continued'), text: t('banner.resumes', { a: fighterName(b.a), b: fighterName(b.b) }), tone: 'battle' });
-        await wait(900);
+        await bwait(900);
         st.setPres({ battle: undefined, fx: [], reveal: undefined });
         playMusic('board');
       } else if (live) st.setPres({ battle: live });
@@ -384,7 +388,7 @@ async function present(e: GameEvent, final: GameState) {
       st.setPres({ battleResult: { winnerName: fighterName(W), text, good: playerWon } });
       if (playerWon) sfx.victory();
       else sfx.defeat();
-      await wait(2600);
+      await bwait(2600);
       battleMode = 'full';
       st.setPres({ battle: undefined, battleResult: undefined, fx: [], reveal: undefined });
       playMusic('board');

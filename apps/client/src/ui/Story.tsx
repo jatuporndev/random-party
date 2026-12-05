@@ -43,9 +43,9 @@ type Tip = 'roll' | 'move' | 'card' | 'offense' | 'defense' | 'town' | 'rival';
 const TIP_TARGET: Record<Tip, string> = {
   roll: '.action-dock',
   move: '.dest-chip',
-  card: '.battle-controls',
-  offense: '.battle-controls',
-  defense: '.battle-controls',
+  card: '.init-pick',
+  offense: '.cmd-menu',
+  defense: '.cmd-menu',
   town: '.town-sheet',
   rival: '.decision',
 };

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { CLASSES, CLASS_ORDER, MAPS, PLAYER_COLORS } from '@rp/core';
+import { CLASSES, CLASS_ORDER, ITEMS, MAPS, PLAYER_COLORS, STAT_KEYS, type Stats } from '@rp/core';
 
 const MenuHeroes = lazy(() => import('./Previews').then((m) => ({ default: m.MenuHeroes })));
 const ClassPreview = lazy(() => import('./Previews').then((m) => ({ default: m.ClassPreview })));
@@ -85,6 +85,16 @@ const STAT_ROWS: [UiKey, 'hp' | 'at' | 'df' | 'mg' | 'sp', number][] = [
   ['stat.mg', 'mg', 20],
   ['stat.sp', 'sp', 20],
 ];
+
+function startStats(id: string): Stats {
+  const s = { ...CLASSES[id].base };
+  for (const item of CLASSES[id].startingItems) {
+    const it = ITEMS[item];
+    if (!it?.mods || !['weapon', 'shield', 'armor', 'accessory'].includes(it.kind)) continue;
+    for (const k of STAT_KEYS) s[k] += it.mods[k] ?? 0;
+  }
+  return s;
+}
 
 export function StatList({ stats, hpNow }: { stats: { hp: number; at: number; df: number; mg: number; sp: number }; hpNow?: number }) {
   const t = useT();
@@ -195,7 +205,7 @@ export function Setup() {
       <div className="class-sheet" style={{ ['--c' as never]: cls.color }}>
         <h2 className="class-name">{className(cls.id)}</h2>
         <p className="class-role">{classTagline(cls.id)}</p>
-        <StatList stats={cls.base} />
+        <StatList stats={startStats(cls.id)} />
         <div className="skill-line">
           <span className="skill-gem">
             <Icon name="skill" size={22} />
@@ -207,8 +217,8 @@ export function Setup() {
         </div>
         <div className="kit-row">
           <small>{t('setup.starts')}</small>
-          {cls.startingItems.map((i) => (
-            <span key={i} className="socket" title={itemName(i)}>
+          {cls.startingItems.map((i, k) => (
+            <span key={`${i}${k}`} className="socket" title={itemName(i)}>
               <ItemIcon id={i} size={26} />
             </span>
           ))}

@@ -269,10 +269,30 @@ export function BoardWorld({ map, labels }: { map: BoardMap; labels: boolean }) 
         spaces
           .filter((s) => s.name)
           .map((s) => (
-            <Html key={`l${s.id}`} position={[s.x, t.height(s.x, s.z) + (s.type === 'castle' ? 3 : 2), s.z]} center distanceFactor={18} zIndexRange={[10, 0]}>
-              <div className="tile-label">{s.ref && s.type !== 'boss' ? townName(s.ref) : placeName(s.name!)}</div>
-            </Html>
+            <TileLabel key={`l${s.id}`} at={[s.x, t.height(s.x, s.z) + (s.type === 'castle' ? 3 : 2), s.z]} text={s.ref && s.type !== 'boss' ? townName(s.ref) : placeName(s.name!)} />
           ))}
     </group>
+  );
+}
+
+const _p = new THREE.Vector3();
+
+function TileLabel({ at, text }: { at: [number, number, number]; text: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  useFrame(({ camera, size }) => {
+    if (!el.current) return;
+    _p.set(...at).project(camera);
+    const y = (1 - _p.y) * 0.5 * size.height;
+    const x = (_p.x + 1) * 0.5 * size.width;
+    const d = camera.position.distanceTo(_p.set(...at));
+    const show = y > 150 && y < size.height - 60 && x > 60 && x < size.width - 60 && d < 30;
+    el.current.style.opacity = show ? '1' : '0';
+  });
+  return (
+    <Html position={at} center zIndexRange={[10, 0]} style={{ pointerEvents: 'none' }}>
+      <div ref={el} className="tile-label">
+        {text}
+      </div>
+    </Html>
   );
 }

@@ -475,8 +475,8 @@ export function modsText(it: ItemDef, t: ReturnType<typeof useT>) {
     return Object.entries(it.mods)
       .map(([k, v]) => `${t(`stat.${k}` as 'stat.hp')}${v! > 0 ? '+' : ''}${v}`)
       .join(' ');
-  if (it.kind === 'offenseMagic') return `×${it.power}`;
-  if (it.kind === 'defenseMagic') return `−${Math.round((it.power ?? 0) * 100)}%`;
+  if (it.kind === 'offenseMagic') return `${t('off.magic')} ×${it.power}${it.effect?.type === 'status' ? ` · ${statusName(it.effect.status)} ${it.effect.chance}%` : ''}`;
+  if (it.kind === 'defenseMagic') return `${t('def.magicDefend')} −${Math.round((it.power ?? 0) * 100)}%`;
   if (it.effect?.type === 'heal') return `+${it.effect.amount} HP`;
   if (it.effect?.type === 'healFull') return 'HP MAX';
   if (it.effect?.type === 'cureStatus') return 'HP+';

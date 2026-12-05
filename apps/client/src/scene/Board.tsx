@@ -54,7 +54,7 @@ export function pawnWorldPos(shown: GameState, map: BoardMap, playerId: string, 
   const p = playerById(shown, playerId)!;
   if (move && move.playerId === playerId) {
     const chain = [move.from, ...move.path];
-    const t = (now - move.start) / move.stepMs;
+    const t = (timeline.time - move.start) / move.stepMs;
     const i = Math.min(chain.length - 1, Math.floor(t));
     const f = Math.min(1, Math.max(0, t - i));
     const a = map.spaces[chain[i]];
@@ -125,7 +125,7 @@ function Pawn({ id, map, index }: { id: string; map: BoardMap; index: number }) 
     const mv = useStore.getState().move;
     if (mv && mv.playerId === id) {
       const chain = [mv.from, ...mv.path];
-      const i = Math.min(chain.length - 2, Math.max(0, Math.floor((performance.now() - mv.start) / mv.stepMs)));
+      const i = Math.min(chain.length - 2, Math.max(0, Math.floor((timeline.time - mv.start) / mv.stepMs)));
       const a = map.spaces[chain[i]];
       const b = map.spaces[chain[i + 1]] ?? a;
       if (a !== b) ref.current.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
@@ -300,6 +300,10 @@ function curveFor(cut: 'intro' | 'short') {
   return c;
 }
 
+const _fitV = new THREE.Vector3();
+const _fitR = new THREE.Vector3();
+const _fitF = new THREE.Vector3();
+
 function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.PerspectiveCamera; enabled: boolean }) {
   const controls = useRef<any>(null);
   const focus = useRef(new THREE.Vector3());
@@ -307,6 +311,8 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
   const [cinematic, setCinematic] = useState(false);
   const drag = useRef<{ on: boolean; from: THREE.Vector3 }>({ on: false, from: new THREE.Vector3() });
   const lastKey = useRef('');
+  const zoomBack = useRef<number | null>(null);
+  const fit = useRef({ key: '', extra: 0, shift: new THREE.Vector3() });
   const bounds = useRef<{ x: number; z: number } | null>(null);
   if (!bounds.current) {
     const sp = Object.values(map.spaces);
@@ -364,11 +370,72 @@ function CameraRig({ map, camera, enabled }: { map: BoardMap; camera: THREE.Pers
       return;
     }
     const castle = Object.values(map.spaces).find((x) => x.type === 'castle');
-    const moveTarget = cer && castle ? new THREE.Vector3(castle.x, 0, castle.z + 1.2) : st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
-    focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
-    const delta3 = focus.current.clone().sub(t).multiplyScalar(1 - Math.exp(-Math.min(delta, 0.1) * 2.2));
+    const dests = shown.phase === 'move' && shown.destinations && !st.busy && !st.move && cur.control === 'human' ? Object.keys(shown.destinations) : [];
+    const dist = camera.position.distanceTo(t);
+    let want: number | null = null;
+    if (dests.length) {
+      const box = new THREE.Box3().setFromPoints([pawnWorldPos(shown, map, cur.id, performance.now()).setY(0), ...dests.map((id) => new THREE.Vector3(map.spaces[id].x, 0, map.spaces[id].z))]);
+      const size = box.getSize(new THREE.Vector3());
+      const f = fit.current;
+      const fkey = dests.join();
+      if (f.key !== fkey) {
+        f.key = fkey;
+        f.extra = 0;
+        f.shift.set(0, 0, 0);
+      }
+      if (zoomBack.current === null) zoomBack.current = dist;
+      controls.current.maxDistance = 50;
+      const base = Math.max(size.x * 0.95, size.z * 1.55) + 7 + f.extra;
+      want = THREE.MathUtils.clamp(base, Math.min(dist, 50), 50);
+      if (Math.abs(dist - want) < 0.3) {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const safe = { l: 150, r: W - 300, t: 170, b: H - 190 };
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const id of dests) {
+          const sp = map.spaces[id];
+          _fitV.set(sp.x, tileTop(map, sp) + 2.9, sp.z).project(camera);
+          const x = (_fitV.x + 1) * 0.5 * W;
+          const y = (1 - _fitV.y) * 0.5 * H;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+        const out = minX < safe.l || maxX > safe.r || minY < safe.t || maxY > safe.b;
+        if (out) {
+          const dx = ((safe.l + safe.r) / 2 - (minX + maxX) / 2) / W;
+          const dy = ((safe.t + safe.b) / 2 - (minY + maxY) / 2) / H;
+          _fitR.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+          _fitF.setFromMatrixColumn(camera.matrixWorld, 2).setY(0).normalize();
+          f.shift.addScaledVector(_fitR, -dx * dist * 0.06).addScaledVector(_fitF, -dy * dist * 0.06);
+          if (maxX - minX > safe.r - safe.l || maxY - minY > safe.b - safe.t) f.extra = Math.min(f.extra + 0.25, 30);
+        }
+      }
+      box.getCenter(focus.current).add(f.shift);
+      focus.current.z += size.z * 0.08;
+    } else {
+      const moveTarget = cer && castle ? new THREE.Vector3(castle.x, 0, castle.z + 1.2) : st.move ? pawnWorldPos(shown, map, st.move.playerId, performance.now()) : pawnWorldPos(shown, map, cur.id, performance.now());
+      focus.current.set(moveTarget.x * 0.85, 0, moveTarget.z * 0.85);
+      if (zoomBack.current !== null) {
+        want = zoomBack.current;
+        if (Math.abs(dist - want) < 0.05) {
+          zoomBack.current = null;
+          controls.current.maxDistance = 34;
+        }
+      }
+    }
+    const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 2.2);
+    const delta3 = focus.current.clone().sub(t).multiplyScalar(ease);
     t.add(delta3);
     camera.position.add(delta3);
+    if (want !== null) {
+      const dir = camera.position.clone().sub(t).normalize();
+      camera.position.copy(t).addScaledVector(dir, dist + (want - dist) * ease);
+    }
     controls.current.update();
   });
   return (

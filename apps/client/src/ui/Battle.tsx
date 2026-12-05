@@ -368,48 +368,95 @@ function CardFlip({ flip }: { flip: { first: 'a' | 'b'; picked: number; name: st
 
 function Reveal({ battle }: { battle: BattleState }) {
   const r = useStore((s) => s.pres.reveal)!;
-  const atk = battle[r.attacker];
-  const def = battle[r.attacker === 'a' ? 'b' : 'a'];
   const t = useT();
+  const plate = (side: 'a' | 'b') => {
+    const off = side === r.attacker;
+    const cmd = off ? r.offense : r.defense;
+    return (
+      <div key={side} className={`clash-plate ${side} ${off ? 'off' : 'def'}`}>
+        <span className="clash-icon">
+          <Icon name={cmd} size={40} />
+        </span>
+        <span className="clash-text">
+          <small>{fighterName(battle[side])}</small>
+          <b>{t(off ? (`off.${cmd}` as 'off.attack') : (`def.${cmd}` as 'def.defend'))}</b>
+        </span>
+      </div>
+    );
+  };
   return (
     <div className="reveal">
-      <div className="cmd-card off big shown">
-        <span className="card-owner">{fighterName(atk)}</span>
-        <span className="card-art">
-          <Icon name={r.offense} size={64} />
-        </span>
-        <b className="card-title">{t(`off.${r.offense}` as 'off.attack')}</b>
-      </div>
+      {plate('a')}
       <div className="vs">VS</div>
-      <div className="cmd-card def big shown">
-        <span className="card-owner">{fighterName(def)}</span>
-        <span className="card-art">
-          <Icon name={r.defense} size={64} />
-        </span>
-        <b className="card-title">{t(`def.${r.defense}` as 'def.defend')}</b>
-      </div>
+      {plate('b')}
     </div>
   );
 }
 
-function Hand({ title, sub, children }: { title: React.ReactNode; sub?: React.ReactNode; children: React.ReactNode[] }) {
-  const n = children.length;
+type Row = { cmd: string; ok: boolean; name: string; side: string; hint: string; go: () => void };
+
+function CommandMenu({ title, sub, side, tone, rows }: { title: string; sub?: string; side: 'a' | 'b'; tone: 'off' | 'def'; rows: Row[] }) {
+  const first = Math.max(0, rows.findIndex((r) => r.ok));
+  const [cur, setCur] = useState(first);
+  const curRef = useRef(cur);
+  curRef.current = cur;
+  const pick = (i: number) => {
+    const r = rows[i];
+    if (!r?.ok) {
+      sfx.bad();
+      return;
+    }
+    sfx.click();
+    r.go();
+  };
+  useEffect(() => {
+    const move = (d: number) => {
+      const c = curRef.current;
+      for (let k = 1; k <= rows.length; k++) {
+        const n = (c + d * k + rows.length * 4) % rows.length;
+        if (rows[n].ok) {
+          setCur(n);
+          sfx.hover();
+          return;
+        }
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowUp' || e.key === 'w') move(-1);
+      else if (e.key === 'ArrowDown' || e.key === 's') move(1);
+      else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        pick(curRef.current);
+      } else {
+        const n = Number(e.key);
+        if (n >= 1 && n <= rows.length) pick(n - 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rows]);
+  const sel = rows[cur];
   return (
-    <div className="battle-controls">
-      <div className="hand-title">
+    <div className={`cmd-menu ${side} ${tone}`}>
+      <div className="cmd-head">
         <b>{title}</b>
         {sub && <small>{sub}</small>}
       </div>
-      <div className="hand">
-        {children.map((c, i) => {
-          const k = n === 1 ? 0 : i / (n - 1) - 0.5;
-          return (
-            <div key={i} className="hand-slot" style={{ ['--rot' as never]: `${k * 14}deg`, ['--lift' as never]: `${Math.abs(k) * Math.abs(k) * 44}px` }}>
-              {c}
-            </div>
-          );
-        })}
+      <div className="cmd-list">
+        {rows.map((r, i) => (
+          <button key={r.cmd} type="button" disabled={!r.ok} className={`cmd ${r.cmd} ${i === cur ? 'cur' : ''}`} style={{ animationDelay: `${i * 0.05}s` }} onMouseEnter={() => r.ok && i !== cur && (setCur(i), sfx.hover())} onClick={() => pick(i)}>
+            <kbd>{i + 1}</kbd>
+            <span className="cmd-icon">
+              <Icon name={r.cmd} size={26} />
+            </span>
+            <span className="cmd-name">{r.name}</span>
+            {r.side && <span className="cmd-side">{r.side}</span>}
+          </button>
+        ))}
       </div>
+      <p className="cmd-hint" key={sel?.cmd}>
+        {sel?.hint}
+      </p>
     </div>
   );
 }
@@ -424,26 +471,14 @@ function BattleControls({ battle }: { battle: BattleState }) {
   const bothHuman = battle.kind === 'pvp' && playerById(shown, battle.a.id)?.control === 'human' && playerById(shown, battle.b.id)?.control === 'human';
 
   useEffect(() => {
-    if (!need) return;
+    if (!need || need.kind !== 'card') return;
     const onKey = (e: KeyboardEvent) => {
-      if (bothHuman && readyFor !== need.playerId) return;
       const n = Number(e.key);
-      if (!(n >= 1 && n <= 4)) return;
-      if (need.kind === 'card' && n <= 2) dispatch(need.playerId, { type: 'PICK_CARD', index: n - 1 });
-      if (need.kind === 'offense') {
-        const me = battle[battle.attacker];
-        const cmd = availableOffense(me)[n - 1];
-        if (cmd) dispatch(need.playerId, { type: 'OFFENSE', command: cmd });
-      }
-      if (need.kind === 'defense') {
-        const me = battle[battle.attacker === 'a' ? 'b' : 'a'];
-        const cmd = availableDefense(me, battle)[n - 1];
-        if (cmd) dispatch(need.playerId, { type: 'DEFENSE', command: cmd });
-      }
+      if (n === 1 || n === 2) dispatch(need.playerId, { type: 'PICK_CARD', index: n - 1 });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [need?.playerId, need?.kind, battle, readyFor]);
+  }, [need?.playerId, need?.kind]);
 
   if (!need) {
     const waitingOn = awaiting(shown)[0];
@@ -467,49 +502,49 @@ function BattleControls({ battle }: { battle: BattleState }) {
 
   if (need.kind === 'card') {
     return (
-      <Hand title={t('battle.pickCard', { name: player.name })}>
-        {[0, 1].map((i) => (
-          <button key={i} className="init-card" onClick={() => (sfx.card(), dispatch(player.id, { type: 'PICK_CARD', index: i }))}>
-            <CardBack n={i + 1} />
-          </button>
-        ))}
-      </Hand>
+      <div className="init-pick">
+        <div className="cmd-head">
+          <b>{t('battle.pickCard', { name: player.name })}</b>
+        </div>
+        <div className="init-row">
+          {[0, 1].map((i) => (
+            <button key={i} className="init-card" style={{ animationDelay: `${i * 0.08}s` }} onClick={() => (sfx.card(), dispatch(player.id, { type: 'PICK_CARD', index: i }))}>
+              <CardBack n={i + 1} />
+            </button>
+          ))}
+        </div>
+      </div>
     );
   }
 
-  const card = (side: 'off' | 'def', cmd: string, ok: boolean, key: number, onPick: () => void, sub: string) => (
-    <button key={cmd} disabled={!ok} className={`cmd cmd-card ${side} ${cmd}`} onClick={() => (sfx.click(), setReadyFor(null), onPick())}>
-      <kbd>{key || '–'}</kbd>
-      <span className="card-art">
-        <Icon name={cmd} size={58} />
-      </span>
-      <b className="card-title">{t(`${side}.${cmd}` as 'off.attack')}</b>
-      <small className="card-text">{sub}</small>
-    </button>
-  );
+  const mySide: 'a' | 'b' = battle.a.kind === 'player' && battle.a.id === player.id ? 'a' : 'b';
+  const done = () => setReadyFor(null);
 
   if (need.kind === 'offense') {
     const me = battle[battle.attacker];
     const foe = battle[battle.attacker === 'a' ? 'b' : 'a'];
     const opts = availableOffense(me);
     const acc = physicalAccuracy(me.stats.sp, foe.stats.sp);
-    return (
-      <Hand title={t('battle.attacking', { name: player.name })} sub={t('battle.hitChance', { n: acc })}>
-        {(['attack', 'strike', 'magic', 'skill'] as OffenseCommand[]).map((cmd) => {
-          const extra = cmd === 'skill' && me.skill ? `${skillName(me.skill)} (${SKILLS[me.skill].chance}%)` : cmd === 'magic' && me.offenseMagic ? (me.offenseMagic === '__innate' ? t('battle.innateShort') : itemName(me.offenseMagic)) : '';
-          return card('off', cmd, opts.includes(cmd), opts.indexOf(cmd) + 1, () => dispatch(player.id, { type: 'OFFENSE', command: cmd }), extra || t(`hint.${cmd}` as 'hint.attack'));
-        })}
-      </Hand>
-    );
+    const rows: Row[] = (['attack', 'strike', 'magic', 'skill'] as OffenseCommand[]).map((cmd) => ({
+      cmd,
+      ok: opts.includes(cmd),
+      name: t(`off.${cmd}` as 'off.attack'),
+      side: cmd === 'skill' && me.skill ? `${SKILLS[me.skill].chance}%` : cmd === 'attack' || cmd === 'strike' ? `${acc}%` : '',
+      hint: cmd === 'skill' && me.skill ? `${skillName(me.skill)} · ${t('hint.skill')}` : cmd === 'magic' && me.offenseMagic ? `${me.offenseMagic === '__innate' ? t('battle.innateShort') : itemName(me.offenseMagic)} · ${t('hint.magic')}` : t(`hint.${cmd}` as 'hint.attack'),
+      go: () => (done(), dispatch(player.id, { type: 'OFFENSE', command: cmd })),
+    }));
+    return <CommandMenu key={`o${battle.history.length}`} title={t('battle.attacking', { name: player.name })} sub={t('battle.hitChance', { n: acc })} side={mySide} tone="off" rows={rows} />;
   }
 
   const me = battle[battle.attacker === 'a' ? 'b' : 'a'];
   const opts = availableDefense(me, battle);
-  return (
-    <Hand title={t('battle.defending', { name: player.name })} sub={t('battle.guess', { name: fighterName(battle[battle.attacker]) })}>
-      {(['defend', 'counter', 'magicDefend', 'giveUp'] as DefenseCommand[]).map((cmd) =>
-        card('def', cmd, opts.includes(cmd), opts.indexOf(cmd) + 1, () => dispatch(player.id, { type: 'DEFENSE', command: cmd }), cmd === 'giveUp' && battle.kind === 'boss' ? t('hint.noBossGiveUp') : t(`hint.${cmd}` as 'hint.defend')),
-      )}
-    </Hand>
-  );
+  const rows: Row[] = (['defend', 'counter', 'magicDefend', 'giveUp'] as DefenseCommand[]).map((cmd) => ({
+    cmd,
+    ok: opts.includes(cmd),
+    name: t(`def.${cmd}` as 'def.defend'),
+    side: '',
+    hint: cmd === 'giveUp' && battle.kind === 'boss' ? t('hint.noBossGiveUp') : t(`hint.${cmd}` as 'hint.defend'),
+    go: () => (done(), dispatch(player.id, { type: 'DEFENSE', command: cmd })),
+  }));
+  return <CommandMenu key={`d${battle.history.length}`} title={t('battle.defending', { name: player.name })} sub={t('battle.guess', { name: fighterName(battle[battle.attacker]) })} side={mySide} tone="def" rows={rows} />;
 }
